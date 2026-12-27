@@ -30,20 +30,21 @@ function coiffe(t,c){const f=sombre(c,.55),g=new T.Group;
 function perso(j){ // regarde vers +z ; les pieds sont sous la chaise
  const c=j.couleur,f=sombre(c,.6),p=PEAUX[j.peau]||PEAUX[0],tete=new T.Group,bras=[];
  tete.position.set(0,3.62,.12);
- tete.add(m(sph(.46,18,14),mat(p,{flatShading:false}),0,0,0,{s:[1,1.06,.98]}),m(sph(.055,8,6),"#15100c",-.17,.05,.42),m(sph(.055,8,6),"#15100c",.17,.05,.42),m(sph(.08,8,6),mat(p,{flatShading:false}),0,-.06,.46),m(box(.17,.03,.03),"#5a2a20",0,-.21,.41),coiffe(j.tete,c));
+ tete.add(m(sph(.46,18,14),mat(p,{flatShading:false}),0,0,0,{s:[1,1.06,.98]}),m(sph(.055,8,6),"#15100c",-.17,.05,.42),m(sph(.055,8,6),"#15100c",.17,.05,.42),m(sph(.08,8,6),mat(p,{flatShading:false}),0,-.06,.46),coiffe(j.tete,c));
+ const bouche=m(sph(.1,12,8),"#4a1712",0,-.225,.395,{s:[1,.16,.55],ombre:false});tete.add(bouche);tete.rotation.order="YXZ";
  for(const x of[-1,1]){const b=grp(m(cyl(.17,.14,.8,8),c,0,-.36,.1,{r:[-.3,0,0]}),m(cyl(.13,.12,.85,8),f,-x*.05,-.72,.6,{r:[-1.45,0,-x*.12]}),m(sph(.16,10,8),mat(p,{flatShading:false}),-x*.1,-.67,1.08));b.position.set(x*.6,3.05,0);bras.push(b)}
  const corps=grp(m(cyl(.46,.66,1.5,12),c,0,2.35,0),m(cyl(.28,.5,.24,12),f,0,3.12,0),m(cyl(.665,.68,.16,12),"#3a2416",0,1.75,0),m(sph(.1,8,6),mat("#e6b93c",{metalness:.6}),0,2.95,.4),bras,tete);
  const g=grp(corps,m(box(.36,.32,1.1),f,-.3,1.55,.45),m(box(.36,.32,1.1),f,.3,1.55,.45),m(box(.3,1.4,.32),"#2b1c14",-.3,.75,.9),m(box(.3,1.4,.32),"#2b1c14",.3,.75,.9));
- g.userData={corps,tete,bras};return g}
+ g.userData={corps,tete,bras,bouche};return g}
 function chaise(){const g=grp(m(box(1.5,.16,1.4),"#6d4021",0,1.3,0),m(box(1.5,.28,.14),"#6d4021",0,3.0,-.72),m(box(1.5,.2,.12),"#6d4021",0,2.3,-.7));for(const[x,z]of[[-.66,-.66],[.66,-.66],[-.66,.6],[.66,.6]])g.add(m(box(.16,z<0?3.2:1.3,.16),"#4f2c15",x,z<0?1.6:.65,z));return g}
 function maitre(){const t=new T.Group,bras=[];t.position.set(0,3.95,.15);
- const robe="#33203f",y=lum("#ffd37a",3);
+ const robe="#33203f",y=lum("#ffd37a",3),bouche=m(sph(.12,12,8),lum("#ff9a3e",2.4),0,-.2,.53,{s:[1,.02,.4],ombre:false});bouche.visible=false;t.add(bouche);t.rotation.order="YXZ";
  t.add(m(sph(.62,16,12),robe,0,.05,-.12,{s:[1,1.1,1]}),m(cone(.36,.8,8),robe,0,.62,-.42,{r:[-.8,0,0]}),m(sph(.49,14,10),mat("#08060b",{roughness:1}),0,-.02,.1),m(sph(.07,8,6),y,-.17,.03,.56),m(sph(.07,8,6),y,.17,.03,.56));
  for(const x of[-1,1]){const b=grp(m(cyl(.2,.34,1.1,8),robe,0,-.3,.35,{r:[-1,0,0]}),m(sph(.17,10,8),"#d8cfc0",0,-.6,.95));b.position.set(x*.75,3.2,.1);bras.push(b)}
  const corps=grp(m(cyl(.5,1,2.6,12),robe,0,2.0,0),m(new T.TorusGeometry(.55,.09,6,16),"#b98a2f",0,3.2,.02,{r:[PI/2,0,0]}),bras,t);
  const orbe=m(sph(.3,18,14),new T.MeshStandardMaterial({color:"#ffcf8a",emissive:"#ff8a3a",emissiveIntensity:1.2,roughness:.2}),0,H+.62,1.05);orbe.castShadow=false;orbe.userData.propre=true;
  const livre=grp(m(box(.7,.05,.9),"#efe6d2",-.35,H+.1,1.5,{r:[0,0,.12]}),m(box(.7,.05,.9),"#efe6d2",.35,H+.1,1.5,{r:[0,0,-.12]}));livre.position.set(-1.35,0,.1);livre.rotation.y=.4;
- const g=grp(corps,orbe,livre);g.userData={corps,tete:t,bras,orbe};return g}
+ const g=grp(corps,orbe,livre);g.userData={corps,tete:t,bras,orbe,bouche};return g}
 
 /* ---------- Salles ---------- */
 const R=17;
@@ -131,12 +132,15 @@ window.creerScene3D=(hote,onImage)=>{
  let etat={nb:0,joueurs:[]},salle=null,nomSalle="",maq=null,cleMaq="",places=[],pions=new T.Group,des=null,lance=null,dernier=null,couleurL=new T.Color,forceL=1,orage=false;
  sc.add(pions);
  const angle=(i,nb)=>nb===1?PI/2:PI*(1-i/(nb-1));
- const V3=(x,y,z)=>new T.Vector3(x,y,z),vis={az:PI/2,el:.62,d:10.5},cur={...vis},cible=new T.Vector3(0,2.5,0),but=cible.clone();let libre=false,ens=false;
+ const V3=(x,y,z)=>new T.Vector3(x,y,z),vis={az:PI/2,el:.62,d:10.5},cur={...vis},cible=new T.Vector3(0,2.5,0),but=cible.clone();let libre=false,mode="1";
+ // mode : "1" depuis les yeux du personnage, "3" derrière lui, "ens" vue d'ensemble. Sans place, on tourne autour de la table.
+ const oeil={y:0,p:.2,cy:0,cp:.2,fov:62,d:3.7,cd:3.7},LARGE=1.85,assis=()=>mode!=="ens"&&etat.moi>=0&&etat.moi<etat.nb;
+ const deFace=()=>{const a=angle(etat.moi,etat.nb),x=-Math.cos(a)*SIEGE,z=-1.7-Math.sin(a)*SIEGE;let y=Math.atan2(x,z)+a+PI/2;while(y>PI)y-=2*PI;while(y<-PI)y+=2*PI;oeil.y=y;oeil.p=mode==="3"?.24:.17};
  // Vue par défaut : depuis sa place, tournée vers le maître du jeu ; sinon vue de côté ou d'ensemble
  const centre=V3(0,2.5,0);
- const cadre=()=>{const i=etat.moi,a=cam.aspect,moi=!ens&&i>=0&&i<etat.nb,k=Math.min(1.3,Math.max(1,1.05/a));cam.fov=a<1.2?64:54;cam.updateProjectionMatrix();
+ const cadre=()=>{const i=etat.moi,a=cam.aspect,moi=assis(),k=Math.min(1.3,Math.max(1,1.05/a));if(moi)deFace();oeil.fov=a<1.2?72:62;
   if(moi){const g=angle(i,etat.nb),x=Math.cos(g)*SIEGE,z=Math.sin(g)*SIEGE;centre.set(0,2.5,-.6);vis.az=Math.atan2(z+.6,x);vis.d=(Math.hypot(x,z+.6)+1.2)*1.12*Math.min(k,1.12);vis.el=.42}
-  else{centre.set(0,2.5,0);vis.az=PI/2;vis.el=ens?.8:.42;vis.d=9.2*k}};
+  else{centre.set(0,2.5,0);vis.az=PI/2;vis.el=mode==="ens"?.8:.42;vis.d=9.2*k}};
  function regler(e){
   const init=!etat.nb&&!etat.cle,avMoi=etat.moi,avNb=etat.nb;
   if(e.salle!==nomSalle){nomSalle=e.salle;const S=SALLES[e.salle]||SALLES.taverne;if(salle){sc.remove(salle);jeter(salle)}salle=grp(S.f());sc.add(salle);sc.background=new T.Color(S.fond);sc.fog=new T.FogExp2(S.fond,S.brume);hemi.color.set(S.ciel);hemi.groundColor.set(S.terre);hemi.intensity=S.jour?2:2.3;appoint.intensity=S.jour?1.5:.9;lampe.color.set(S.lampe);lanterne.visible=!S.jour;feu.intensity=["vaisseau","navire"].includes(e.salle)?0:70}
@@ -164,26 +168,43 @@ window.creerScene3D=(hote,onImage)=>{
  c.addEventListener("pointerdown",e=>{doigts.set(e.pointerId,[e.clientX,e.clientY]);try{c.setPointerCapture(e.pointerId)}catch{}});
  c.addEventListener("pointermove",e=>{const d=doigts.get(e.pointerId);if(!d)return;const dx=e.clientX-d[0],dy=e.clientY-d[1];doigts.set(e.pointerId,[e.clientX,e.clientY]);
   if(doigts.size===2){const[a,b]=[...doigts.values()],l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pince)zoom(pince/l);pince=l;return}
-  libre=true;vis.az+=dx*.006;vis.el=Math.max(.18,Math.min(1.35,vis.el+dy*.004))});
+  libre=true;if(assis())return tourner(dx*.0052,-dy*.004);
+  vis.az+=dx*.006;vis.el=Math.max(.18,Math.min(1.35,vis.el+dy*.004))});
  const leve=e=>{doigts.delete(e.pointerId);pince=0};c.addEventListener("pointerup",leve);c.addEventListener("pointercancel",leve);
- const zoom=k=>{vis.d=Math.max(4.5,Math.min(15,vis.d*k))};
+ const tourner=(y,p)=>{libre=true;oeil.y=Math.max(-LARGE,Math.min(LARGE,oeil.y+y));oeil.p=Math.max(-.55,Math.min(.95,oeil.p+p))};
+ const touches=e=>{const d={ArrowLeft:[.16,0],ArrowRight:[-.16,0],ArrowUp:[0,-.1],ArrowDown:[0,.1]}[e.key];if(!d||!assis()||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.("input,textarea,select,dialog,#cote"))return;e.preventDefault();tourner(...d)};addEventListener("keydown",touches);
+ const zoom=k=>{if(assis()){if(mode==="1")oeil.fov=Math.max(28,Math.min(78,oeil.fov*k));else oeil.d=Math.max(2.4,Math.min(7,oeil.d*k));return}vis.d=Math.max(4.5,Math.min(15,vis.d*k))};
  c.addEventListener("wheel",e=>{e.preventDefault();zoom(1+Math.sign(e.deltaY)*.08)},{passive:false});
  let bas=0;const taille=()=>{const w=hote.clientWidth,h=hote.clientHeight;if(!w||!h)return;ren.setPixelRatio(Math.min(devicePixelRatio||1,1.75));ren.setSize(w,h);cam.aspect=w/h;if(bas)cam.setViewOffset(w,h,0,h*bas,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix();if(!libre)cadre()};
  const obs=new ResizeObserver(taille);obs.observe(hote);taille();Object.assign(cur,vis);
  /* Boucle */
- const v=new T.Vector3,q2=new T.Quaternion;let av=0,tps=0,mort=false;
+ const v=new T.Vector3,q2=new T.Quaternion,pos2=new T.Vector3,mire=new T.Vector3,cam2=new T.Object3D;let kDe=0,direT=0,dit=[9,9];let av=0,tps=0,mort=false;
  const projeter=(x,y,z)=>{v.set(x,y,z).project(cam);return{x:(v.x+1)/2*100,y:(1-v.y)/2*100,ok:v.z<1}};
  const vers=(o,k,val,dt,r=5)=>o[k]+=(val-o[k])*Math.min(1,dt*r);
  function image(t){if(mort)return;requestAnimationFrame(image);if(t-av<60&&window.JDR_LEGER?.())return;const dt=Math.min(.05,(t-av)/1000||0);av=t;tps+=dt;const vie=calme.matches?0:1;
   let da=(vis.az-cur.az)%(2*PI);if(da>PI)da-=2*PI;if(da<-PI)da+=2*PI;cur.az+=da*Math.min(1,dt*(calme.matches?99:4));vers(cur,"el",lance?1.05:vis.el,dt,4);vers(cur,"d",lance?4.8:vis.d,dt,3.4);
-  if(lance)but.copy(lance.fin).lerp(centre,.12);else but.copy(centre);cible.lerp(but,Math.min(1,dt*4));
+  const ici=assis();
+  if(lance)but.copy(lance.fin).lerp(centre,.12);else if(!ici)but.copy(centre);cible.lerp(but,Math.min(1,dt*4));
   cam.position.set(cible.x+Math.cos(cur.az)*Math.cos(cur.el)*cur.d,cible.y+Math.sin(cur.el)*cur.d,cible.z+Math.sin(cur.az)*Math.cos(cur.el)*cur.d);cam.lookAt(cible);
-  places.forEach((p,i)=>{const x=p.g.position;p.g.visible=!(i===etat.moi&&Math.hypot(cam.position.x-x.x,cam.position.z-x.z)<3.9&&cam.position.y<7.5)});
+  kDe=ici?Math.max(0,Math.min(1,kDe+(lance?dt*2.2:-dt*1.8))):0;let moiVu=true;
+  if(ici){ // les yeux du personnage, puis un passage en douceur vers le dé quand il roule
+   const a=angle(etat.moi,etat.nb),vif=Math.min(1,dt*(calme.matches?99:14));oeil.cy+=(oeil.y-oeil.cy)*vif;oeil.cp+=(oeil.p-oeil.cp)*vif;vers(oeil,"cd",oeil.d,dt,6);
+   const g=-a-PI/2+oeil.cy,c=Math.cos(oeil.cp),dx=Math.sin(g)*c,dy=-Math.sin(oeil.cp),dz=Math.cos(g)*c,av3=mode==="3",f=av3?-oeil.cd:.2,h=av3?.62:.08,cote=av3?-.95:0;
+   pos2.set(Math.cos(a)*(SIEGE-.2)+dx*f+Math.cos(g)*cote,3.64+h+dy*f,Math.sin(a)*(SIEGE-.2)+dz*f-Math.sin(g)*cote);if(pos2.y<.6)pos2.y=.6;
+   mire.set(pos2.x-dx,pos2.y-dy,pos2.z-dz);cam2.position.copy(pos2);cam2.lookAt(mire); // un objet simple regarde vers +z, une caméra vers -z
+   const k=kDe*kDe*(3-2*kDe);cam.position.lerpVectors(pos2,cam.position,k);q2.copy(cam.quaternion);cam.quaternion.copy(cam2.quaternion).slerp(q2,k);
+   moiVu=av3&&k<.3;
+   if(t-direT>150&&(Math.abs(oeil.y-dit[0])+Math.abs(oeil.p-dit[1])>.02||t-direT>4000)){direT=t;dit=[oeil.y,oeil.p];api.regard?.(oeil.y,oeil.p)}
+  }
+  const fov=ici?oeil.fov+(54-oeil.fov)*kDe:cam.aspect<1.2?64:54;if(Math.abs(cam.fov-fov)>.05){cam.fov+=(fov-cam.fov)*Math.min(1,dt*10);cam.updateProjectionMatrix()}
+  places.forEach((p,i)=>{p.g.visible=i!==etat.moi||moiVu||!ici&&Math.hypot(cam.position.x-p.g.position.x,cam.position.z-p.g.position.z)>1.5});
   if(maq&&maq.scale.y<1)maq.scale.y=Math.min(1,maq.scale.y+dt*1.3);
-  const M=mj.userData,ec=etat.ecrit;M.corps.rotation.x=Math.sin(tps*.9)*.02*vie+(ec?.07:0);M.tete.rotation.y=vie*Math.sin(tps*(ec?.9:.35))*(ec?.18:.4);M.tete.rotation.x=ec?.28:0;
+  const M=mj.userData,ec=etat.ecrit;M.corps.rotation.x=Math.sin(tps*.9)*.02*vie+(ec?.07:0);M.tete.rotation.y=vie*Math.sin(tps*(ec?.9:.35))*(ec?.18:.4);M.tete.rotation.x=ec?.28:0;const nm=api.niveau?.(-1)||0;M.bouche.visible=nm>0;M.bouche.scale.y+=(.05+nm*.6-M.bouche.scale.y)*Math.min(1,dt*22);if(nm>0)M.tete.rotation.x=.12+nm*.05;
   M.bras.forEach((b,i)=>{vers(b.rotation,"x",ec?-.45+Math.sin(tps*3+i*2)*.18*vie:0,dt);vers(b.rotation,"z",ec?(i?-.25:.25):0,dt)});M.orbe.material.emissiveIntensity=ec?2.6+Math.sin(tps*5)*1.1*vie:1.1+Math.sin(tps*1.3)*.2*vie;M.orbe.position.y=H+.62+(ec?.35+Math.sin(tps*2)*.08*vie:0);
   places.forEach((p,i)=>{const j=etat.joueurs[i];if(!j||!p.c)return;const u=p.c.userData,ko=j.pv<=0;
-   vers(u.corps.rotation,"x",ko?.42:.03+Math.sin(tps*1.1+p.ph)*.018*vie,dt);vers(u.tete.rotation,"x",ko?.6:j.pret?-.05:.16,dt);vers(u.tete.rotation,"y",ko?0:Math.sin(tps*.4+p.ph*2)*.3*vie,dt,2);
+   vers(u.corps.rotation,"x",ko?.42:.03+Math.sin(tps*1.1+p.ph)*.018*vie,dt);const rg=ko?null:i===etat.moi&&ici?{y:oeil.y,p:oeil.p}:api.regardDe?.(i),ry=rg?Math.max(-1.15,Math.min(1.15,rg.y)):0;
+   vers(u.tete.rotation,"x",ko?.6:rg?Math.max(-.45,Math.min(.6,rg.p)):j.pret?-.05:.16,dt,rg?10:5);vers(u.tete.rotation,"y",ko?0:rg?ry:Math.sin(tps*.4+p.ph*2)*.3*vie,dt,rg?10:2);vers(u.corps.rotation,"y",rg?(rg.y-ry)*.9:0,dt,6);
+   const nv=api.niveau?.(i)||0;u.bouche.scale.y+=(.16+nv*.95-u.bouche.scale.y)*Math.min(1,dt*24);u.bouche.scale.x=1-nv*.25;
    vers(u.bras[1].rotation,"x",j.pret&&!ko?-1.5+Math.sin(tps*2+p.ph)*.08*vie:0,dt,4);vers(u.bras[0].rotation,"x",lance&&dernier?.i===i&&lance.t<.35?-1.1:0,dt,9)});
   if(vie){const f=1+Math.sin(tps*11)*.08+Math.sin(tps*17.3)*.07;if(feu.intensity)feu.intensity=70*f;salle?.traverse(o=>{if(o.userData.feu)o.scale.y=f+Math.sin(tps*9+o.position.x*5)*.1})}
   lueur.color.copy(couleurL);lueur.intensity=maq?16*forceL*(orage&&vie&&Math.sin(tps*1.7)>.985?6:1):0;
@@ -192,10 +213,10 @@ window.creerScene3D=(hote,onImage)=>{
    q2.setFromAxisAngle(L.axe,-(1-e)*17);des.quaternion.copy(q2).multiply(L.q);
    if(k===1&&!L.vu){L.vu=1;des.userData.marquer(dernier.n);L.fini?.()}if(L.t>2.6)lance=null}
   ren.render(sc,cam);
-  onImage({siege:i=>{if(places[i]&&!places[i].g.visible)return{x:hote.clientWidth<500?82:50,y:98,ok:true};const a=angle(i,etat.nb),r=SIEGE+.1;return projeter(Math.cos(a)*r,etat.joueurs[i]?4.55:3.3,Math.sin(a)*r)},mj:()=>projeter(0,5.25,-SIEGE)})}
+  onImage({siege:i=>{if(i===etat.moi&&places[i]&&!places[i].g.visible)return{x:hote.clientWidth<500?84:50,y:hote.clientWidth<500?80:98,ok:true};const a=angle(i,etat.nb),r=SIEGE+.1;return projeter(Math.cos(a)*r,etat.joueurs[i]?4.55:3.3,Math.sin(a)*r)},mj:()=>projeter(0,5.25,-SIEGE)})}
  requestAnimationFrame(image);
  c.addEventListener("webglcontextlost",e=>{e.preventDefault();mort=true;api.perdu?.()});
- const api={regler,lancer,poser(n,i){if(lance||dernier?.n===n&&dernier?.i===i&&des?.visible)return;const x=preparer(n,i);dernier={n,i};des.visible=true;des.userData.marquer(n);des.position.copy(x.fin);des.quaternion.copy(x.q)},cacherDe,vue(e){ens=e;libre=false;cadre()},zoom,decaler(k){bas=k;taille()}};
+ const api={regler,lancer,poser(n,i){if(lance||dernier?.n===n&&dernier?.i===i&&des?.visible)return;const x=preparer(n,i);dernier={n,i};des.visible=true;des.userData.marquer(n);des.position.copy(x.fin);des.quaternion.copy(x.q)},cacherDe,mode(m){mode=m;libre=false;cadre();oeil.d=3.7;Object.assign(cur,{az:vis.az})},zoom,decaler(k){bas=k;taille()}};
  return api};
 /* Portrait pour la fiche de personnage */
 window.creerPortrait3D=toile=>{const ren=new T.WebGLRenderer({canvas:toile,antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio||1,2));ren.setSize(toile.clientWidth||200,toile.clientHeight||200,false);ren.toneMapping=T.ACESFilmicToneMapping;

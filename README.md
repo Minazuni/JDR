@@ -18,6 +18,12 @@ Sans Ollama, le meneur peut choisir dans **Réglages IA** de passer par son prop
 
 Pour Ollama, il faut autoriser l'adresse de la page dans la variable d'environnement `OLLAMA_ORIGINS`, puis relancer Ollama. Le premier tour est long, car le modèle se charge. Dans ce mode, le jeu décide lui-même des jets de dés et tient le résumé de la campagne.
 
+## Autour de la table
+
+- Vue à la première personne, à la troisième ou d'ensemble. Tourner la tête se voit chez les autres joueurs.
+- Le chat vocal relie directement les joueurs. Rien n'est enregistré ni envoyé à l'IA.
+- Le récit est lu par la voix française du navigateur, réglable par chacun.
+
 ## Bon à savoir
 
 - Les navigateurs se relient directement (WebRTC). Le serveur public gratuit de PeerJS sert seulement à les mettre en contact. Certains réseaux d'entreprise ou d'école bloquent cette liaison.

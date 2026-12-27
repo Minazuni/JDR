@@ -51,35 +51,88 @@ function permis(id,op,p,d){
 
 /* ---------- Liaison entre navigateurs ---------- */
 const liens=new Map,attente=new Map;let peer=null,lien=null,num=0,essai=0;
-const diffuser=x=>liens.forEach((id,c)=>{if(c.open)c.send(x)});
+const diffuser=(x,sauf)=>liens.forEach((id,c)=>{if(c.open&&c!==sauf)c.send(x)});
 const options=window.JDR_PEER||{};
 function etat(t,mal){const e=document.querySelector("#liaison");if(e){e.textContent=t;e.classList.toggle("mal",!!mal)}}
 const compter=()=>etat(liens.size?`${liens.size} joueur${liens.size>1?"s":""} relié${liens.size>1?"s":""}`:"Table ouverte");
 function accueillir(c){
  let id=null,quota=0;const lim=setInterval(()=>quota=0,10000);
  c.on("data",async x=>{
-  if(!x||typeof x!=="object"||++quota>120)return;
-  if(x.t==="salut"&&!id&&/^[a-z0-9]{32}$/.test(x.jeton||"")){id=await empreinte(x.jeton);if(liens.size>=20)return c.close();liens.set(c,id);compter();c.send({t:"tout",docs:Object.fromEntries([...docs].filter(([p])=>!secret(p)))});return}
+  if(!x||typeof x!=="object"||++quota>220)return;
+  if(x.t==="salut"&&!id&&/^[a-z0-9]{32}$/.test(x.jeton||"")){id=await empreinte(x.jeton);if(liens.size>=20)return c.close();liens.set(c,id);compter();c.send({t:"tout",docs:Object.fromEntries([...docs].filter(([p])=>!secret(p)))});c.send({t:"vocaux",l:presents()});return}
+  if(x.t==="tete"&&id){const y=Number(x.y),p=Number(x.p);if(Number.isFinite(y)&&Number.isFinite(p)){regards.set(id,{y:Math.max(-1.9,Math.min(1.9,y)),p:Math.max(-.6,Math.min(1,p))});diffuser({t:"tete",w:id,...regards.get(id)},c)}return}
+  if(x.t==="vocal"&&id){x.on?vocaux.set(c.peer,{w:id,mic:!!x.mic}):vocaux.delete(c.peer);publier();return}
   if(x.t==="op"&&id){let rep;try{const p=T(x.p,200),d=permis(id,x.op,p,x.d);if(!d)throw{code:"invalid_argument"};rep={ok:true,v:appliquer(x.op,p,d)}}catch(e){rep={ok:false,code:e?.code||"unavailable"}}c.send({t:"rep",n:x.n,...rep})}});
- const fin=()=>{clearInterval(lim);liens.delete(c);compter()};c.on("close",fin);c.on("error",fin)}
+ const fin=()=>{clearInterval(lim);liens.delete(c);compter();if(id&&![...liens.values()].includes(id)){regards.delete(id);diffuser({t:"tete",w:id})}if(vocaux.delete(c.peer))publier()};c.on("close",fin);c.on("error",fin)}
 function ouvrir(){
  if(!window.Peer)return etat("Liaison indisponible",true);
  peer=hote?new Peer("jdr-table-"+code,options):new Peer(options);
  peer.on("open",()=>{essai=0;hote?compter():relier()});
  if(hote)peer.on("connection",accueillir);
+ peer.on("call",c=>{if(!V.on)return c.close();V.attente.set(c.peer,c);accorder();setTimeout(()=>{if(V.attente.get(c.peer)===c){V.attente.delete(c.peer);c.close()}},8000)});
  peer.on("disconnected",()=>{if(!peer.destroyed)setTimeout(()=>{try{if(peer.disconnected&&!peer.destroyed)peer.reconnect()}catch{}},3000)});
  peer.on("error",e=>{
   if(e.type==="unavailable-id")return etat("Déjà ouverte dans un autre onglet",true);
   if(e.type==="peer-unavailable")return perdu("En attente du meneur");
   etat("Connexion en cours…",true);if(peer.destroyed)setTimeout(ouvrir,Math.min(30000,2000*2**essai++))})}
+
+/* ---------- Présence : têtes qui tournent et chat vocal ----------
+   Le son va directement d'un navigateur à l'autre. Il n'est ni enregistré, ni envoyé à l'IA. */
+const regards=new Map,vocaux=new Map; // vocaux : tenu par le meneur, qui sait qui est relié à la table
+const V={on:false,mic:true,sourd:false,liste:[],appels:new Map,attente:new Map,volumes:{},ouvert:0};
+const presents=()=>[...vocaux].map(([p,x])=>({p,...x}));
+const publier=()=>{V.liste=presents();diffuser({t:"vocaux",l:V.liste});accorder()};
+function annoncer(){ // dit au meneur que je suis dans le vocal, ou que j'en sors
+ if(hote){if(!peer?.id)return;V.on?vocaux.set(peer.id,{w:V.moi,mic:V.mic&&!V.sourd}):vocaux.delete(peer.id);publier()}
+ else if(lien?.open)lien.send({t:"vocal",on:V.on,mic:V.mic&&!V.sourd})}
+function mesurer(n){const an=V.ctx.createAnalyser();an.fftSize=512;n.connect(an);const b=new Float32Array(512);return()=>{an.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.max(0,Math.min(1,(Math.sqrt(s/512)-.012)*9))}}
+function raccrocher(p){const a=V.appels.get(p);if(!a)return;V.appels.delete(p);clearTimeout(a.trop);a.noeud?.disconnect();if(a.audio){a.audio.pause();a.audio.srcObject=null}try{a.c.close()}catch{}}
+function brancher(c){raccrocher(c.peer);const a={c,w:V.liste.find(x=>x.p===c.peer)?.w};V.appels.set(c.peer,a);a.trop=setTimeout(()=>{if(!a.audio&&V.appels.get(c.peer)===a)raccrocher(c.peer)},15000);
+ c.on("stream",s=>{if(a.audio||V.appels.get(c.peer)!==a)return;a.audio=new Audio;a.audio.srcObject=s;a.audio.volume=V.volumes[a.w]??1;a.audio.play().catch(()=>{});a.noeud=V.ctx.createMediaStreamSource(s);a.niveau=mesurer(a.noeud)});
+ const fin=()=>{if(V.appels.get(c.peer)===a)raccrocher(c.peer)};c.on("close",fin);c.on("error",fin)}
+function accorder(){ // un appel par paire de joueurs ; le plus petit identifiant appelle
+ if(!V.on||!peer||peer.destroyed)return;const la=new Set(V.liste.map(x=>x.p));
+ for(const p of[...V.appels.keys()])if(!la.has(p))raccrocher(p);
+ for(const[p,c]of[...V.attente])if(la.has(p)){V.attente.delete(p);brancher(c);c.answer(V.sortie.stream)}
+ if(!peer.disconnected)for(const p of la)if(peer.id<p&&!V.appels.has(p)){const c=peer.call(p,V.sortie.stream);if(c)brancher(c)}}
+async function micro(id){ // renvoie un message si le micro manque : on peut quand même écouter
+ const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,...(id?{deviceId:{exact:id}}:{})}});
+ V.source?.disconnect();V.flux?.getTracks().forEach(t=>t.stop());V.flux=s;V.source=V.ctx.createMediaStreamSource(s);V.source.connect(V.gain);V.brut=mesurer(V.source);V.sourd=false}
+async function rejoindre(){
+ V.occupe=true;barreVocale();V.moi=await moi;V.ctx??=new AudioContext;V.ctx.resume();
+ if(!V.sortie){V.gain=V.ctx.createGain();V.sortie=V.ctx.createMediaStreamDestination();V.gain.connect(V.sortie);V.mien=mesurer(V.gain)}
+ let souci="";try{if(!navigator.mediaDevices)throw{};await micro()}catch(e){V.sourd=true;souci=e?.name==="NotAllowedError"?"Ton navigateur bloque le micro. Clique sur l'icône à gauche de l'adresse de la page pour l'autoriser, puis rejoins à nouveau le vocal.":"Aucun micro n'a été trouvé. Branche-en un, puis rejoins à nouveau le vocal."}
+ V.on=true;V.occupe=false;V.tic=setInterval(porte,60);V.suivi=setInterval(accorder,4000);annoncer();accorder();barreVocale();
+ if(souci)fenetre(el("h2",{},"Tu écoutes sans micro"),el("p",{},souci),el("p",{},"En attendant, tu entends les autres."),el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:e=>e.target.closest("dialog").close()},"Compris")))}
+function quitter(){V.on=false;annoncer();clearInterval(V.tic);clearInterval(V.suivi);for(const p of[...V.appels.keys()])raccrocher(p);V.source?.disconnect();V.source=V.brut=null;V.flux?.getTracks().forEach(t=>t.stop());V.flux=null;V.sourd=false;barreVocale()}
+function porte(){ // pendant que la voix du maître du jeu lit, le micro ne s'ouvre que si tu parles vraiment : ses mots ne reviennent pas en écho
+ const lit=window.speechSynthesis?.speaking&&!document.hidden;if(V.brut&&V.brut()>.22)V.ouvert=Date.now();
+ V.gain.gain.setTargetAtTime(V.mic&&!V.sourd&&(!lit||Date.now()-V.ouvert<500)?1:0,V.ctx.currentTime,.015)}
+window.JDR_VIF={
+ niveau:w=>{if(!V.on||!w)return 0;if(w===V.moi)return V.mien();for(const a of V.appels.values())if(a.w===w&&a.niveau)return a.niveau();return 0},
+ regard:w=>regards.get(w),
+ tourner(y,p){if(hote)V.moi?diffuser({t:"tete",w:V.moi,y,p}):moi.then(x=>V.moi=x);else if(lien?.open&&synchro)lien.send({t:"tete",y,p})}};
+function barreVocale(){let b=document.querySelector("#vocal");if(!b){b=el("div",{id:"vocal",role:"group"});b.setAttribute("aria-label","Chat vocal");document.querySelector("#scene").append(b)}
+ if(!V.on)return b.replaceChildren(el("button",{type:"button",disabled:!!V.occupe,onclick:rejoindre},V.occupe?"Connexion au vocal…":"Rejoindre le vocal"));
+ const m=el("button",{type:"button",disabled:V.sourd,className:V.sourd?"":V.mic?"actif":"coupe",onclick:()=>{V.mic=!V.mic;annoncer();barreVocale()}},V.sourd?"Sans micro":V.mic?"Micro ouvert":"Micro coupé");
+ b.replaceChildren(m,el("button",{type:"button",onclick:reglagesVocal},"Vocal"))}
+async function reglagesVocal(){
+ const noms=w=>[...docs].find(([q,x])=>q.startsWith(`campagnes/${docs.get("table/etat")?.campagne}/joueurs/`)&&x.who===w)?.[1].nom||"Un invité";
+ const autres=V.liste.filter(x=>x.p!==peer.id),mics=(await navigator.mediaDevices?.enumerateDevices().catch(()=>[])||[]).filter(d=>d.kind==="audioinput"&&d.deviceId);
+ const sel=el("select",{id:"vocal-micro",onchange:()=>micro(sel.value).catch(()=>{})},...mics.map((d,i)=>el("option",{value:d.deviceId},d.label||"Micro "+(i+1)))),act=V.flux?.getAudioTracks()[0]?.getSettings().deviceId;if(act)sel.value=act;
+ const d=fenetre(el("h2",{},"Chat vocal"),...(autres.length?autres.map(x=>{const relie=V.appels.get(x.p)?.niveau;return el("label",{},`${noms(x.w)}${relie?x.mic?"":" (micro coupé)":" (connexion…)"}`,el("input",{type:"range",min:"0",max:"1",step:".05",value:String(V.volumes[x.w]??1),oninput:e=>{V.volumes[x.w]=Number(e.target.value);for(const a of V.appels.values())if(a.w===x.w&&a.audio)a.audio.volume=V.volumes[x.w]}}))}):[el("p",{},"Personne d'autre n'est encore dans le vocal.")]),
+  V.flux&&mics.length?el("label",{},"Mon micro",sel):null,el("p",{className:"info"},"Un casque évite l'écho. Ce que vous dites va directement d'un joueur à l'autre : rien n'est enregistré ni envoyé à l'IA."),
+  el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:()=>d.close()},"Fermer"),el("button",{type:"button",className:"nu",onclick:()=>{d.close();quitter()}},"Quitter le vocal")))}
 let relance=0;
 function perdu(m){lien=null;etat(m,true);attente.forEach(a=>a.non({code:"unavailable"}));attente.clear();clearTimeout(relance);relance=setTimeout(()=>{if(peer.disconnected)return perdu(m);relier()},4000)}
 function relier(){
  if(lien?.open)return;const c=lien=peer.connect("jdr-table-"+invite,{reliable:true});
  const trop=setTimeout(()=>{if(!c.open){c.close();if(lien===c)perdu("En attente du meneur")}},15000);
  c.on("open",()=>{clearTimeout(trop);c.send({t:"salut",jeton})});
- c.on("data",x=>{if(x?.t==="tout"){docs=new Map(Object.entries(x.docs));synchro=true;etat("Relié à la table");prevenir()}
+ c.on("data",x=>{if(x?.t==="tout"){docs=new Map(Object.entries(x.docs));synchro=true;etat("Relié à la table");prevenir();annoncer()}
   else if(x?.t==="doc"){x.d?docs.set(x.p,x.d):docs.delete(x.p);prevenir()}
+  else if(x?.t==="tete"){x.y==null?regards.delete(x.w):regards.set(x.w,{y:x.y,p:x.p})}
+  else if(x?.t==="vocaux"&&Array.isArray(x.l)){V.liste=x.l;accorder()}
   else if(x?.t==="rep"){const a=attente.get(x.n);attente.delete(x.n);x.ok?a?.oui(x.v):a?.non({code:x.code})}});
  const fin=()=>{clearTimeout(trop);if(lien===c)perdu("Meneur déconnecté, nouvelle tentative…")};c.on("close",fin);c.on("error",fin)}
 async function op(o,p,d){
@@ -193,5 +246,5 @@ barre.querySelector("h1").after(el("span",{id:"liaison",role:"status"},"Connexio
 if(hote)barre.querySelector("#liaison").after(el("button",{id:"ia-etat",type:"button",title:"Réglages IA",onclick:()=>reglages()},"IA : recherche…"));
 if(hote)barre.append(bouton("Inviter",inviter),bouton("Réglages IA",reglages),bouton("Sauvegarde",sauvegarde));
 else barre.append(bouton("Ma propre table",()=>{location.hash=""}));
-ouvrir();preparer();
+barreVocale();ouvrir();preparer();
 }
