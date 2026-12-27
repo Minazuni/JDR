@@ -16,7 +16,7 @@ const moi=empreinte(jeton);
 /* ---------- Données ---------- */
 let docs=new Map,synchro=hote,abos=new Set,timer=0;
 const verrous=new Map;
-if(hote)try{docs=new Map(Object.entries(JSON.parse(lire("partie")||"{}")));docs.forEach(d=>{if(d?.ecrit)d.ecrit=null})}catch{} // un tour interrompu par la fermeture de la page est à refaire
+if(hote)try{docs=new Map(Object.entries(JSON.parse(lire("partie")||"{}")));docs.forEach(d=>{if(d?.ecrit)d.ecrit=null;if(d?.idees===null)d.idees=[]})}catch{} // un tour interrompu par la fermeture de la page est à refaire
 const garder=()=>{clearTimeout(timer);timer=setTimeout(sauver,150)};
 const sauver=()=>{clearTimeout(timer);if(hote&&!ecrire("partie",JSON.stringify(Object.fromEntries(docs))))etat("Sauvegarde pleine : télécharge ta partie",true)};
 if(hote)addEventListener("pagehide",sauver);
@@ -169,17 +169,24 @@ const panne=(code,texte)=>({code,texte});
 async function local(chemin,o={}){ // les navigateurs récents demandent l'accord pour joindre un programme du PC
  try{return await fetch(OLLAMA+chemin,{...o,targetAddressSpace:"loopback"})}catch(e){if(e.name==="AbortError"||e.name==="TimeoutError")throw e;return fetch(OLLAMA+chemin,o)}}
 const modeles=async()=>{const r=await local("/api/tags",{signal:AbortSignal.timeout(60000)});if(!r.ok)throw 0;return((await r.json()).models||[]).map(m=>String(m.name))};
-const CONTEXTE=8192,GARDE="60m"; // même contexte partout : en changer obligerait Ollama à recharger le modèle
+const CONTEXTE=4096,GARDE="60m"; // même contexte partout : en changer obligerait Ollama à recharger le modèle
 const poster=(chemin,corps,signal)=>local(chemin,{method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify(corps)});
-let genere=false;
+let genere=false,amorce=null;
+window.JDR_AMORCER=debut=>{const{mode,modele}=choix();if(!hote||mode!=="local"||!modele||genere)return;amorce?.abort();amorce=new AbortController;
+ poster("/api/chat",{model:modele,stream:false,think:false,keep_alive:GARDE,options:{num_ctx:CONTEXTE,num_predict:1},messages:[{role:"user",content:debut}]},amorce.signal).then(r=>r.text()).catch(()=>{})}; // rien n'est écrit : Ollama garde seulement ce début en mémoire
 function precharger(){const{mode,modele}=choix();if(hote&&mode==="local"&&modele&&!genere)poster("/api/generate",{model:modele,keep_alive:GARDE,options:{num_ctx:CONTEXTE}}).catch(()=>{})}
 function recitPartiel(s){ // le début du récit, lu dans un JSON encore incomplet
- const m=/"recit"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(s);if(!m)return"";
+ const m=/"recit"\s*:\s*"((?:[^"\\]|\\.)*)("?)/.exec(s);recitPartiel.fini=!!m?.[2];if(!m)return"";
  try{return JSON.parse('"'+m[1].replace(/\\u[0-9a-fA-F]{0,3}$/,"").replace(/[\n\r\t]/g," ")+'"')}catch{return""}}
 async function pourquoi(){ // Ollama n'a pas répondu : trouver la cause et dire quoi faire
  for(const name of["loopback-network","local-network-access"])try{if((await navigator.permissions.query({name})).state==="denied")return"Ton navigateur bloque l'accès à ton PC. Clique sur l'icône à gauche de l'adresse de la page, autorise l'accès au réseau local ou aux appareils, puis recharge la page."}catch{}
  try{await local("/",{mode:"no-cors",signal:AbortSignal.timeout(5000)});return`Ollama est lancé, mais il refuse cette page. Donne à la variable OLLAMA_ORIGINS la valeur ${location.origin}, puis quitte et relance Ollama.`}catch{}
  return"Ollama ne répond pas. Lance Ollama sur ce PC, puis réessaie. Si ton navigateur demande l'accès au réseau local ou aux appareils, accepte."}
+const RAPIDE="ministral-3:3b"; // tient en entier dans 6 Go de mémoire graphique
+async function telecharger(modele,dire){ // seulement quand le meneur clique
+ const r=await poster("/api/pull",{model:modele});if(!r.ok)throw 0;const flux=r.body.pipeThrough(new TextDecoderStream()).getReader();let reste="",ok=false;
+ for(;;){const{done,value}=await flux.read();const l=(reste+(value||"")).split("\n");reste=done?"":l.pop();for(const x of l){if(!x.trim())continue;const j=JSON.parse(x);if(j.error)throw 0;if(j.status==="success")ok=true;else if(j.total)dire(`Téléchargement : ${Math.floor((j.completed||0)/j.total*100)} % de ${(j.total/1e9).toFixed(1).replace(".",",")} Go`)}if(done)break}
+ if(!ok)throw 0}
 const PREFERES=["ministral-3","qwen3.5"];
 async function trouver(){ // choisit tout seul un modèle installé ; les modèles « cloud » d'Ollama ne tournent pas sur le PC
  let l;try{l=(await modeles()).filter(x=>!/cloud|embed/i.test(x))}catch{throw panne("ia",await pourquoi())}
@@ -190,14 +197,14 @@ const temoin=(t,mal)=>{const e=document.querySelector("#ia-etat");if(e){e.textCo
 async function preparer(){ // à l'ouverture : trouver le modèle et le charger, sans rien demander
  if(!hote)return;if(choix().mode==="copie")return temoin("IA : copier-coller");
  temoin("Recherche de l'IA…");try{await trouver();temoin("IA prête");precharger()}catch{temoin("IA injoignable",true)}}
-async function parLocal(consigne,signal,surTexte){
+async function parLocal(consigne,signal,surTexte,surRecit){
  if(!choix().modele)try{await trouver();temoin("IA prête")}catch(e){temoin("IA injoignable",true);reglages();throw e}
  const model=choix().modele;
- const stop=new AbortController,arreter=()=>stop.abort();let trop=false,texte="",vu=0;
+ const stop=new AbortController,arreter=()=>stop.abort();let trop=false,texte="",vu=0,complet=false;
  signal?.addEventListener("abort",arreter);if(signal?.aborted)arreter();
  const montre=setTimeout(()=>{trop=true;arreter()},600000),pouls=setInterval(()=>surTexte?.(recitPartiel(texte)),30000); // signale aux joueurs que le tour est toujours en cours
- const demande=pense=>poster("/api/chat",{model,stream:true,...(pense?{}:{think:false}),format:forme(),keep_alive:GARDE,options:{num_ctx:CONTEXTE,temperature:.7},messages:[{role:"user",content:consigne}]},stop.signal);
- genere=true;
+ const demande=pense=>poster("/api/chat",{model,stream:true,...(pense?{}:{think:false}),format:forme(),keep_alive:GARDE,options:{num_ctx:CONTEXTE,num_predict:900,temperature:.7},messages:[{role:"user",content:consigne}]},stop.signal);
+ genere=true;amorce?.abort();amorce=null;
  try{
   let r=await demande(false);if(r.status===400)r=await demande(true);
   if(r.status===404)throw panne("ia",`Le modèle ${model} n'est pas installé dans Ollama.`);
@@ -205,7 +212,7 @@ async function parLocal(consigne,signal,surTexte){
   const flux=r.body.pipeThrough(new TextDecoderStream()).getReader();let reste="";
   const ligne=l=>{if(!l.trim())return;const x=JSON.parse(l);if(x.error)throw panne("ia","Ollama s'est arrêté en cours de route. Ton PC manque peut-être de mémoire pour ce modèle.");texte+=x.message?.content||""};
   for(;;){const{done,value}=await flux.read();if(done)break;const l=(reste+value).split("\n");reste=l.pop();l.forEach(ligne);
-   if(surTexte&&Date.now()-vu>700){const p=recitPartiel(texte);if(p){vu=Date.now();surTexte(p)}}}
+   if(surTexte&&!complet){const p=recitPartiel(texte);if(p&&recitPartiel.fini){complet=true;await surRecit?.(p)}else if(p&&Date.now()-vu>500){vu=Date.now();surTexte(p)}}}
   ligne(reste);temoin("IA prête");return extraire(texte)
  }catch(e){
   if(e?.code==="ia"||e?.code==="invalid_json")throw e;
@@ -214,17 +221,19 @@ async function parLocal(consigne,signal,surTexte){
   if(texte)throw panne("ia","La liaison avec Ollama s'est coupée. Réessaie.");
   temoin("IA injoignable",true);const cause=await pourquoi();reglages();throw panne("ia",cause)
  }finally{genere=false;clearTimeout(montre);clearInterval(pouls);signal?.removeEventListener("abort",arreter)}}
-// Pour ajouter un autre maître du jeu : une fonction (consigne, signal, surTexte) qui rend l'objet JSON demandé, et une ligne ici.
+// Pour ajouter un autre maître du jeu : une fonction (consigne, signal, surTexte, surRecit) qui rend l'objet JSON demandé, et une ligne ici.
 const MAITRES={copie:parCopie,local:parLocal};
 window.JDR_LOCAL=()=>hote&&choix().mode==="local"; // consigne courte, dés décidés par le code
 window.JDR_LEGER=()=>genere; // la 3D ralentit pendant que le modèle utilise la carte graphique
-const sample={json:(c,o={})=>MAITRES[choix().mode](c,o.signal,o.surTexte)};
+const sample={json:(c,o={})=>MAITRES[choix().mode](c,o.signal,o.surTexte,o.surRecit)};
 function reglages(){
  const c=choix(),rond="width:22px;height:22px;margin:0 8px 0 0;flex:none",ligne="display:flex;align-items:center;font-weight:500";
  const loc=el("input",{type:"radio",name:"ia",id:"ia-local",checked:c.mode==="local",style:rond}),cop=el("input",{type:"radio",name:"ia",id:"ia-copie",checked:c.mode!=="local",style:rond});
  const mod=el("select",{id:"ia-modele"},...(c.modele?[el("option",{value:c.modele},c.modele)]:[])),info=el("p",{className:"info",role:"status",style:"margin-bottom:10px"},"");
- const cherche=el("button",{type:"button",onclick:async()=>{cherche.disabled=true;info.textContent="Recherche de l'IA de ton PC…";try{const l=await trouver();mod.replaceChildren(...l.map(x=>el("option",{value:x},x)));mod.value=choix().modele;info.textContent="L'IA de ton PC répond. Tu n'as rien à copier.";if(choix().mode==="local"){temoin("IA prête");precharger()}}catch(e){info.textContent=e.texte||"Ollama ne répond pas."}cherche.disabled=false}},"Réessayer");
- const ori=location.origin,bloc=el("div",{},info,cherche,el("label",{style:"margin-top:14px"},"Modèle",mod),el("details",{style:"margin-bottom:14px"},el("summary",{style:"cursor:pointer;font-weight:700"},"Première installation"),el("ol",{},
+ const cherche=el("button",{type:"button",onclick:async()=>{cherche.disabled=true;info.textContent="Recherche de l'IA de ton PC…";try{const l=await trouver();mod.replaceChildren(...l.map(x=>el("option",{value:x},x)));mod.value=choix().modele;info.textContent="L'IA de ton PC répond. Tu n'as rien à copier.";vite.hidden=choix().modele===RAPIDE;if(choix().mode==="local"){temoin("IA prête");precharger()}}catch(e){info.textContent=e.texte||"Ollama ne répond pas."}cherche.disabled=false}},"Réessayer");
+ const etatV=el("p",{className:"info",role:"status"},"Elle répond bien plus vite si ta carte graphique est petite, mais elle écrit un peu moins bien. Tu pourras revenir à l'autre à tout moment."),boutV=el("button",{type:"button",onclick:async()=>{boutV.disabled=true;try{if(![...mod.options].some(o=>o.value===RAPIDE))await telecharger(RAPIDE,t=>etatV.textContent=t+". Garde cette fenêtre ouverte.");choisir("local",RAPIDE);etatV.textContent="L'IA rapide est prête.";cherche.click()}catch{etatV.textContent="Le téléchargement n'a pas abouti. Vérifie ta connexion et la place libre sur ton disque, puis réessaie."}boutV.disabled=false}},"Passer à l'IA rapide (environ 3 Go)");
+ const vite=el("div",{hidden:true,style:"margin:14px 0"},etatV,boutV);
+ const ori=location.origin,bloc=el("div",{},info,cherche,el("label",{style:"margin-top:14px"},"Modèle",mod),vite,el("details",{style:"margin-bottom:14px"},el("summary",{style:"cursor:pointer;font-weight:700"},"Première installation"),el("ol",{},
   el("li",{},"Installe Ollama depuis ",el("a",{href:"https://ollama.com/download",target:"_blank",rel:"noopener"},"ollama.com"),"."),el("li",{},"Télécharge un modèle, par exemple dans un terminal : ",el("code",{},"ollama pull ministral-3:8b")," (ou ",el("code",{},"qwen3.5:4b"),", plus léger)"),el("li",{},"Autorise cette page : ajoute la variable d'environnement ",el("code",{},"OLLAMA_ORIGINS")," avec la valeur ",el("code",{},ori),"."),el("li",{},"Quitte Ollama complètement, puis relance-le. Le premier tour est le plus long, car le modèle se charge."),el("li",{},"Utilise Chrome, Edge ou Firefox. Safari peut bloquer la connexion."))));
  const voir=()=>bloc.hidden=!loc.checked;loc.onchange=cop.onchange=voir;voir();
  const d=fenetre(el("h2",{},"Réglages de l'IA"),el("p",{},"Les deux choix sont gratuits à l'usage."),el("label",{style:ligne},loc,"L'IA de mon PC, automatique"),bloc,el("label",{style:ligne},cop,"Mon Claude, en copiant-collant à chaque tour"),el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:()=>{choisir(loc.checked?"local":"copie",mod.value||choix().modele);d.close();preparer()}},"Enregistrer"),el("button",{type:"button",className:"nu",onclick:()=>d.close()},"Annuler")));

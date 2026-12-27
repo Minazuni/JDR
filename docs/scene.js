@@ -165,13 +165,19 @@ window.creerScene3D=(hote,onImage)=>{
  const cacherDe=()=>{if(!lance&&des)des.visible=false};
  /* Caméra à la souris et au doigt */
  const c=ren.domElement,doigts=new Map;let pince=0;c.style.touchAction="pan-y";
- c.addEventListener("pointerdown",e=>{doigts.set(e.pointerId,[e.clientX,e.clientY]);try{c.setPointerCapture(e.pointerId)}catch{}});
- c.addEventListener("pointermove",e=>{const d=doigts.get(e.pointerId);if(!d)return;const dx=e.clientX-d[0],dy=e.clientY-d[1];doigts.set(e.pointerId,[e.clientX,e.clientY]);
+ let tire=0,lache=0;const pris=()=>document.pointerLockElement===c;
+ // Un clic donne la souris au jeu : la tête suit ses mouvements. Un autre clic, Échap ou une lettre tapée la rend.
+ const souris=e=>{if(!pris())return;const lim=x=>Math.max(-120,Math.min(120,x)),x=lim(e.movementX),y=lim(e.movementY),k=.0022*cam.fov/62;if(assis())tourner(-x*k,y*k);else{libre=true;vis.az+=x*.003;vis.el=Math.max(.18,Math.min(1.35,vis.el+y*.002))}};
+ const capture=()=>{if(!pris())lache=performance.now();api.capture?.(pris())};
+ document.addEventListener("mousemove",souris);document.addEventListener("pointerlockchange",capture);
+ c.addEventListener("click",e=>{if(e.pointerType&&e.pointerType!=="mouse"||tire>6||pris()||performance.now()-lache<300)return;try{c.requestPointerLock?.()?.catch?.(()=>{})}catch{}});
+ c.addEventListener("pointerdown",e=>{tire=0;if(pris()){document.exitPointerLock();return}doigts.set(e.pointerId,[e.clientX,e.clientY]);try{c.setPointerCapture(e.pointerId)}catch{}});
+ c.addEventListener("pointermove",e=>{const d=doigts.get(e.pointerId);if(!d)return;const dx=e.clientX-d[0],dy=e.clientY-d[1];doigts.set(e.pointerId,[e.clientX,e.clientY]);tire+=Math.abs(dx)+Math.abs(dy);
   if(doigts.size===2){const[a,b]=[...doigts.values()],l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pince)zoom(pince/l);pince=l;return}
   libre=true;if(assis())return tourner(dx*.0052,-dy*.004);
   vis.az+=dx*.006;vis.el=Math.max(.18,Math.min(1.35,vis.el+dy*.004))});
  const leve=e=>{doigts.delete(e.pointerId);pince=0};c.addEventListener("pointerup",leve);c.addEventListener("pointercancel",leve);
- const tourner=(y,p)=>{libre=true;oeil.y=Math.max(-LARGE,Math.min(LARGE,oeil.y+y));oeil.p=Math.max(-.55,Math.min(.95,oeil.p+p))};
+ const tourner=(y,p)=>{libre=true;oeil.y=Math.max(-LARGE,Math.min(LARGE,oeil.y+y));oeil.p=Math.max(-.9,Math.min(.95,oeil.p+p))};
  const touches=e=>{const d={ArrowLeft:[.16,0],ArrowRight:[-.16,0],ArrowUp:[0,-.1],ArrowDown:[0,.1]}[e.key];if(!d||!assis()||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.("input,textarea,select,dialog,#cote"))return;e.preventDefault();tourner(...d)};addEventListener("keydown",touches);
  const zoom=k=>{if(assis()){if(mode==="1")oeil.fov=Math.max(28,Math.min(78,oeil.fov*k));else oeil.d=Math.max(2.4,Math.min(7,oeil.d*k));return}vis.d=Math.max(4.5,Math.min(15,vis.d*k))};
  c.addEventListener("wheel",e=>{e.preventDefault();zoom(1+Math.sign(e.deltaY)*.08)},{passive:false});
@@ -181,7 +187,7 @@ window.creerScene3D=(hote,onImage)=>{
  const v=new T.Vector3,q2=new T.Quaternion,pos2=new T.Vector3,mire=new T.Vector3,cam2=new T.Object3D;let kDe=0,direT=0,dit=[9,9];let av=0,tps=0,mort=false;
  const projeter=(x,y,z)=>{v.set(x,y,z).project(cam);return{x:(v.x+1)/2*100,y:(1-v.y)/2*100,ok:v.z<1}};
  const vers=(o,k,val,dt,r=5)=>o[k]+=(val-o[k])*Math.min(1,dt*r);
- function image(t){if(mort)return;requestAnimationFrame(image);if(t-av<60&&window.JDR_LEGER?.())return;const dt=Math.min(.05,(t-av)/1000||0);av=t;tps+=dt;const vie=calme.matches?0:1;
+ function image(t){if(mort)return;requestAnimationFrame(image);if(t-av<30&&window.JDR_LEGER?.())return;const dt=Math.min(.05,(t-av)/1000||0);av=t;tps+=dt;const vie=calme.matches?0:1;
   let da=(vis.az-cur.az)%(2*PI);if(da>PI)da-=2*PI;if(da<-PI)da+=2*PI;cur.az+=da*Math.min(1,dt*(calme.matches?99:4));vers(cur,"el",lance?1.05:vis.el,dt,4);vers(cur,"d",lance?4.8:vis.d,dt,3.4);
   const ici=assis();
   if(lance)but.copy(lance.fin).lerp(centre,.12);else if(!ici)but.copy(centre);cible.lerp(but,Math.min(1,dt*4));
