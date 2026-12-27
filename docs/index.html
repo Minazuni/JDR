@@ -101,7 +101,7 @@ h1{font-size:20px}claude-header{padding-inline:10px;gap:2px}}
 </head>
 <body>
 <div id="app">
-<claude-header><h1 id="titre">La table</h1><button class="nu" id="bCamp" hidden>Campagnes</button><button class="nu" id="bAide">Règles</button></claude-header>
+<claude-header><h1 id="titre">La table</h1><button class="nu" id="bCamp" hidden>Campagnes</button><button class="nu" id="bVoix">Voix</button><button class="nu" id="bAide">Règles</button></claude-header>
 <div id="alerte" role="alert" hidden><span></span><button class="nu">Fermer</button></div>
 <section id="scene" aria-label="La table"><div id="plateau"></div><div id="mj"></div><div id="places"></div><div id="lieu"></div><div id="outils" hidden><button id="oVue" aria-pressed="false">Vue d'ensemble</button><button id="oGrand" aria-pressed="false">Grand écran</button><button id="oSon" aria-pressed="true">Son</button></div><div id="annonce" role="status" hidden></div></section>
 <section id="cote"><div id="onglets" role="tablist"><button role="tab" data-v="recit" aria-selected="true">Récit</button><button role="tab" data-v="journal" aria-selected="false">Journal</button></div><div id="vue"><p class="info">On prépare la table…</p></div><div id="bas"></div></section>
@@ -323,7 +323,38 @@ async function jouerMJ(){
 function autoMJ(){ // une seule tentative par tour, quand tout le monde a répondu
  if(meneur&&camp?.statut==="jeu"&&camp.auto!==false&&!occupe&&essaye!==n()&&courant()&&sieges().length&&!attendus().length)jouerMJ()}
 /* ---------- Affichage ---------- */
-function rendre(){if(!pret)return;rTable();rVue();rBas();$("#titre").textContent=camp?.titre||"La table";$("#bCamp").hidden=!meneur}
+/* ---------- Voix du maître du jeu : celle du navigateur, réglée par chaque joueur ---------- */
+const synth=window.speechSynthesis;
+const voixReg=()=>{let v={};try{v=JSON.parse(ls.get("voix")||"{}")||{}}catch{}return{actif:v.actif!==false,nom:v.nom||"",vitesse:Math.max(.6,Math.min(1.6,Number(v.vitesse)||1)),volume:Math.max(0,Math.min(1,v.volume??1))}};
+const voixFr=()=>{const note=v=>(/natural|neural|premium|enhanced/i.test(v.name)?4:0)+(/google/i.test(v.name)?2:0)+(/^fr[-_]FR/i.test(v.lang)?1:0);return(synth?.getVoices()||[]).filter(v=>/^fr/i.test(v.lang)).sort((a,b)=>note(b)-note(a))};
+let paroles=[],voixCid=null,voixN=0,dit="";
+function taire(){paroles=[];synth?.cancel()}
+function parler(texte){ // phrase par phrase : certains navigateurs coupent les longs textes
+ if(!synth)return;const c=voixReg(),l=voixFr(),v=l.find(x=>x.name===c.nom)||l[0];
+ for(const p of texte.match(/[^.!?…\n]+[.!?…]*[\s»"”]*/g)||[]){if(!/[\p{L}\d]/u.test(p))continue;
+  const u=new SpeechSynthesisUtterance(p.trim());u.lang=v?.lang||"fr-FR";if(v)u.voice=v;u.rate=c.vitesse;u.volume=c.volume;
+  u.onend=u.onerror=()=>{if(paroles.includes(u)){paroles=paroles.filter(x=>x!==u);if(!paroles.length)rVue()}};paroles.push(u);synth.speak(u)}}
+function suite(texte,fin){ // lit ce qui n'a pas encore été dit, dès qu'une phrase est complète
+ if(dit.startsWith(texte))return;
+ if(!texte.startsWith(dit))dit="";
+ const reste=texte.slice(dit.length),bout=fin?reste:/^[\s\S]*[.!?…](?:\s?[»"”])?(?=\s)/.exec(reste)?.[0];if(!bout)return;
+ if(!dit)taire();dit+=bout;if(voixReg().actif)parler(bout)}
+function narrer(){
+ if(!camp)return;if(voixCid!==cid){voixCid=cid;voixN=n();dit="";taire();return} // rien n'est relu à l'ouverture de la page
+ if(n()>voixN){if(courant()){suite(courant().recit,true);voixN=n();dit=""}}
+ else if(mjEcrit()&&camp.ecrit.texte)suite(camp.ecrit.texte,false)}
+function reglerVoix(){
+ const c=voixReg(),l=voixFr(),garder=()=>ls.set("voix",JSON.stringify({actif:act.checked,nom:sel.value,vitesse:Number(vit.value),volume:Number(vol.value)}));
+ const act=h("input",{type:"checkbox",id:"v-actif",style:"width:22px;height:22px;margin:0",onchange:()=>{garder();if(!act.checked){taire();rVue()}}});act.checked=c.actif;
+ const sel=h("select",{id:"v-nom",onchange:garder},l.map(v=>h("option",{value:v.name},v.name+(v.localService?"":" (en ligne)"))));if(l.some(v=>v.name===c.nom))sel.value=c.nom;
+ const vit=h("input",{type:"range",id:"v-vitesse",min:".6",max:"1.6",step:".1",value:String(c.vitesse),onchange:garder}),vol=h("input",{type:"range",id:"v-volume",min:"0",max:"1",step:".1",value:String(c.volume),onchange:garder});
+ ouvrir(h("h2",{},"Voix du maître du jeu"),!synth||!l.length?h("p",{},"Ce navigateur n'a pas de voix française. Essaie avec Edge ou Chrome, ou ajoute une voix française dans les réglages de ton appareil."):null,
+  h("label",{style:"display:flex;gap:8px;align-items:center"},act,"Lire le récit à voix haute"),l.length?h("label",{},"Voix",sel):null,h("label",{},"Vitesse",vit),h("label",{},"Volume",vol),
+  h("p",{class:"info"},"Ces réglages ne changent que chez toi. Une voix « en ligne » envoie le texte du récit au fabricant du navigateur pour le lire."),
+  h("div",{class:"rang"},h("button",{class:"go",onclick:()=>{garder();taire();parler("La porte grince. Une voix vous appelle depuis l'ombre.")}},"Écouter un essai"),h("button",{class:"nu",onclick:()=>D.close()},"Fermer")))}
+synth?.addEventListener?.("voiceschanged",()=>{});synth?.getVoices(); // demande la liste, que Chrome charge en différé
+addEventListener("pagehide",taire);
+function rendre(){if(!pret)return;narrer();rTable();rVue();rBas();$("#titre").textContent=camp?.titre||"La table";$("#bCamp").hidden=!meneur}
 function rTable(){
  const p=$("#plateau"),nb=camp?.places||REGLES.placesDefaut;
  const jets=sieges().map(i=>reps[cle(i)]).filter(r=>r?.jet).sort((a,b)=>b.t-a.t)[0];
@@ -347,14 +378,14 @@ function rTable(){
  if(f)box.querySelector(`[data-s="${f}"]`)?.focus()}
 const paras=s=>String(s||"").split(/\n+/).filter(Boolean).map(x=>h("p",{},x));
 function rVue(){
- const v=$("#vue"),k=JSON.stringify([vue,vol,tout,camp&&{...camp,ecrit:mjEcrit()&&camp.ecrit.texte},tours.length,reps,joueurs,meneur,ecrire,moi]);
+ const v=$("#vue"),k=JSON.stringify([!!paroles.length,vue,vol,tout,camp&&{...camp,ecrit:mjEcrit()&&camp.ecrit.texte},tours.length,reps,joueurs,meneur,ecrire,moi]);
  if(v.dataset.k===k)return;v.dataset.k=k;
  const haut=v.scrollTop;
  if(!camp){v.replaceChildren(h("h2",{},"Bienvenue à la table"),h("p",{style:"margin-top:14px"},"Chacun prend une place, crée son personnage et écrit ce qu'il fait. Le maître du jeu, une IA, raconte la suite."),meneur?h("button",{class:"go",onclick:nouvelle},"Préparer une campagne"):h("p",{class:"info"},"Le meneur n'a pas encore ouvert de campagne. Cette page se mettra à jour toute seule."));return}
  if(vue==="journal"){v.replaceChildren(h("h3",{},"L'histoire jusqu'ici"),...(camp.resume?paras(camp.resume):[h("p",{class:"info"},"Rien pour l'instant. Le maître du jeu tiendra ce journal à jour à chaque tour.")]),h("h3",{},"Quêtes en cours"),h("ul",{},(camp.quetes?.length?camp.quetes:["Aucune"]).map(q=>h("li",{},q))),h("h3",{},"Personnages rencontrés"),h("ul",{},camp.pnj?.length?camp.pnj.map(p=>h("li",{},h("b",{},p.nom),p.note?" : "+p.note:"")):h("li",{},"Aucun")));return}
- if(camp.statut!=="jeu"){v.replaceChildren(h("h2",{},camp.titre),h("p",{style:"margin-top:14px"},h("b",{},"Univers : "),camp.univers),h("p",{},h("b",{},"Ton : "),camp.ton||"aventure"),...(camp.envies?[h("p",{},h("b",{},"Envies : "),camp.envies)]:[]),h("p",{class:"info"},maPlace()?"Ton personnage est prêt. Clique sur ton jeton pour le modifier.":"Clique sur une place libre pour créer ton personnage."));return}
+ if(camp.statut!=="jeu"){v.replaceChildren(h("h2",{},camp.titre),h("p",{style:"margin-top:14px"},h("b",{},"Univers : "),camp.univers),h("p",{},h("b",{},"Ton : "),camp.ton||"aventure"),...(camp.envies?[h("p",{},h("b",{},"Envies : "),camp.envies)]:[]),h("p",{class:"info"},maPlace()?"Ton personnage est prêt. Clique sur ton jeton pour le modifier.":"Clique sur une place libre pour créer ton personnage."),...(mjEcrit()&&camp.ecrit.texte?[h("article",{class:"tour"},...paras(camp.ecrit.texte))]:[]));if(mjEcrit()&&camp.ecrit.texte)v.scrollTop=v.scrollHeight;return}
  const vis=tours.filter(t=>t.n<=n()),mont=tout?vis:vis.slice(-15),direct=mjEcrit()&&camp.ecrit.texte;
- v.replaceChildren(...(mont.length<vis.length?[h("button",{class:"nu",onclick:()=>{tout=true;rVue()}},"Voir le début de l'histoire")]:[]),...mont.map(t=>h("article",{class:"tour","data-n":t.n},t.lieu?h("p",{class:"lieu"},t.lieu):null,...paras(t.recit),(t.tests||[]).map(x=>h("p",{class:"jet"},`${joueurs[x.siege]?.nom||"Un personnage"} : test ${duTrait(x.trait)}, difficulté ${x.difficulte}${x.raison?" ("+x.raison+")":""}`)),Object.values(reps).filter(r=>r.tour===t.n&&(r.pret||r.jet)).sort((a,b)=>a.t-b.t).map(r=>{const j=joueurs[r.siege];return h("div",{class:"rep"},jeton(j?.couleur,j?.signe),h("div",{},h("b",{},r.nom),r.jet&&vol===r.tour+"-"+r.siege?h("p",{class:"jet"},"Le dé roule…"):r.jet?h("p",{class:"jet"},`${r.jet.trait} : ${r.jet.d} ${signe(r.jet.bonus)} = ${r.jet.d+r.jet.bonus}, ${r.jet.reussi?"réussi":"raté"}`):null,r.pret?h("p",{},r.texte||"Observe sans agir."):null))}))),...(direct?[h("article",{class:"tour",id:"direct"},...paras(direct))]:[]));
+ v.replaceChildren(...(mont.length<vis.length?[h("button",{class:"nu",onclick:()=>{tout=true;rVue()}},"Voir le début de l'histoire")]:[]),...mont.map(t=>h("article",{class:"tour","data-n":t.n},t.lieu?h("p",{class:"lieu"},t.lieu):null,...paras(t.recit),t.n===n()&&synth?h("button",{class:"nu",onclick:()=>{const lit=paroles.length;taire();if(!lit)parler(t.recit);rVue()}},paroles.length?"Arrêter la voix":"Écouter"):null,(t.tests||[]).map(x=>h("p",{class:"jet"},`${joueurs[x.siege]?.nom||"Un personnage"} : test ${duTrait(x.trait)}, difficulté ${x.difficulte}${x.raison?" ("+x.raison+")":""}`)),Object.values(reps).filter(r=>r.tour===t.n&&(r.pret||r.jet)).sort((a,b)=>a.t-b.t).map(r=>{const j=joueurs[r.siege];return h("div",{class:"rep"},jeton(j?.couleur,j?.signe),h("div",{},h("b",{},r.nom),r.jet&&vol===r.tour+"-"+r.siege?h("p",{class:"jet"},"Le dé roule…"):r.jet?h("p",{class:"jet"},`${r.jet.trait} : ${r.jet.d} ${signe(r.jet.bonus)} = ${r.jet.d+r.jet.bonus}, ${r.jet.reussi?"réussi":"raté"}`):null,r.pret?h("p",{},r.texte||"Observe sans agir."):null))}))),...(direct?[h("article",{class:"tour",id:"direct"},...paras(direct))]:[]));
  if(direct){if(vuDirect!==n()){vuDirect=n();const d=$("#direct");requestAnimationFrame(()=>{if(getComputedStyle(v).overflowY==="auto")v.scrollTop=d.offsetTop-v.offsetTop-12;else d.scrollIntoView({block:"start"})})}else v.scrollTop=haut;return}
  if(vuTour!==n()){if(vuTour>=0)cloche();vuTour=n();const d=v.querySelector(`[data-n="${n()}"]`);if(d)requestAnimationFrame(()=>{if(getComputedStyle(v).overflowY==="auto")v.scrollTop=d.offsetTop-v.offsetTop-12;else if(n()>1)d.scrollIntoView({block:"start"})})}else v.scrollTop=haut}
 function rBas(){
@@ -443,6 +474,7 @@ function nouvelle(){
   champ("Nom de la campagne",inp("c-titre","titre",{ex:"Les brumes de Valmort"})),champ("Univers",u),h("div",{class:"choix",style:"margin:-6px 0 14px"},UNIVERS.map(x=>h("button",{type:"button",class:"mot",onclick:()=>{u.value=f.univers=x;u.focus()}},x))),
   champ("Ton",inp("c-ton","ton",{ex:"Épique, drôle, sombre…"})),champ("Ce que vous voulez voir, ou éviter",inp("c-envies","envies",{zone:true,max:800})),S3?champ("Salle autour de la table",sa):null,champ("Nombre de places",pl),h("div",{class:"rang"},ok,h("button",{type:"button",class:"nu",onclick:fermer},"Annuler"))))}
 $("#bCamp").onclick=()=>ouvrir(h("h2",{},"Campagnes"),liste.length?liste.map(c=>h("div",{class:"rang",style:"margin-bottom:8px"},h("span",{class:"plein"},h("b",{},c.titre),h("br"),c.tour?`${c.tour} tour${c.tour>1?"s":""} joué${c.tour>1?"s":""}`:"Pas encore commencée"),c.id===cid?h("span",{class:"info"},"Sur la table"):h("button",{disabled:occupe,onclick:()=>{fermer();tenter(()=>db.doc("table/etat").set({campagne:c.id}))}},"Reprendre"))):h("p",{},"Aucune campagne pour l'instant."),h("div",{class:"rang",style:"margin-top:18px"},h("button",{class:"go",disabled:occupe,onclick:nouvelle},"Nouvelle campagne"),h("button",{class:"nu",onclick:fermer},"Fermer")));
+$("#bVoix").onclick=reglerVoix;
 $("#bAide").onclick=()=>ouvrir(h("h2",{},"Comment on joue"),h("ul",{},["Fais glisser la scène pour tourner autour de la table, et utilise la molette ou deux doigts pour zoomer.","Le maître du jeu raconte une scène. Chacun écrit ce que son personnage dit ou fait.","Quand tout le monde a répondu, l'histoire continue.",`Si l'issue est incertaine, le maître du jeu demande un test : un dé à ${REGLES.de} faces plus ton trait, à comparer à la difficulté. C'est la page qui lance le dé, une seule fois.`,`Chaque personnage a ${REGLES.pv} points de vie. À 0, il est hors de combat.`,"Votre discussion vocale reste entre vous : seul ce qui est écrit ici compte dans la partie.",WEB?"La partie est enregistrée dans le navigateur du meneur, et sa page doit rester ouverte pendant que vous jouez.":"Le maître du jeu utilise le compte Claude du meneur. Les autres joueurs ne dépensent rien. La page du meneur doit rester ouverte pendant la partie."].map(x=>h("li",{style:"margin-bottom:8px"},x))),h("button",{onclick:fermer},"Fermer"));
 $("#onglets").onclick=e=>{const v=e.target.dataset.v;if(!v)return;vue=v;document.querySelectorAll("#onglets button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.v===v)));rVue();$("#vue").scrollTop=v==="recit"?1e6:0};
 /* ---------- Données ---------- */
