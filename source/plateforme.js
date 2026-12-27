@@ -96,7 +96,9 @@ const col=(p,tri)=>{const vue=()=>{const n=p.split("/").length+1,l=[...docs.keys
 
 /* ---------- Maître du jeu ---------- */
 const OLLAMA="http://localhost:11434";
-const choix=()=>{try{return JSON.parse(lire("ia")||"{}")}catch{return{}}};
+// Le modèle du PC est le choix normal. Le copier-coller ne sert que si le meneur le choisit lui-même.
+const choix=()=>{let c={};try{c=JSON.parse(lire("ia")||"{}")||{}}catch{}return{mode:c.v===2&&c.mode==="copie"?"copie":"local",modele:c.modele||""}};
+const choisir=(mode,modele)=>ecrire("ia",JSON.stringify({v:2,mode,modele}));
 function extraire(t){const s=String(t).replace(/^\uFEFF/,"");for(const x of[s,/```(?:json)?\s*([\s\S]*?)```/.exec(s)?.[1],s.slice(s.indexOf("{"),s.lastIndexOf("}")+1)])if(x)try{const v=JSON.parse(x);if(v&&typeof v==="object")return v}catch{}throw{code:"invalid_json"}}
 const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[c,v]of Object.entries(a))c.startsWith("on")?e.addEventListener(c.slice(2),v):c in e&&c!=="style"?e[c]=v:e.setAttribute(c,v);e.append(...k.filter(Boolean));return e};
 const fenetre=(...k)=>{const d=el("dialog",{},...k);document.body.append(d);d.addEventListener("close",()=>d.remove());d.showModal();return d};
@@ -121,8 +123,23 @@ function precharger(){const{mode,modele}=choix();if(hote&&mode==="local"&&modele
 function recitPartiel(s){ // le début du récit, lu dans un JSON encore incomplet
  const m=/"recit"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(s);if(!m)return"";
  try{return JSON.parse('"'+m[1].replace(/\\u[0-9a-fA-F]{0,3}$/,"").replace(/[\n\r\t]/g," ")+'"')}catch{return""}}
+async function pourquoi(){ // Ollama n'a pas répondu : trouver la cause et dire quoi faire
+ for(const name of["loopback-network","local-network-access"])try{if((await navigator.permissions.query({name})).state==="denied")return"Ton navigateur bloque l'accès à ton PC. Clique sur l'icône à gauche de l'adresse de la page, autorise l'accès au réseau local ou aux appareils, puis recharge la page."}catch{}
+ try{await local("/",{mode:"no-cors",signal:AbortSignal.timeout(5000)});return`Ollama est lancé, mais il refuse cette page. Donne à la variable OLLAMA_ORIGINS la valeur ${location.origin}, puis quitte et relance Ollama.`}catch{}
+ return"Ollama ne répond pas. Lance Ollama sur ce PC, puis réessaie. Si ton navigateur demande l'accès au réseau local ou aux appareils, accepte."}
+const PREFERES=["ministral-3","qwen3.5"];
+async function trouver(){ // choisit tout seul un modèle installé ; les modèles « cloud » d'Ollama ne tournent pas sur le PC
+ let l;try{l=(await modeles()).filter(x=>!/cloud|embed/i.test(x))}catch{throw panne("ia",await pourquoi())}
+ if(!l.length)throw panne("ia","Ollama répond, mais aucun modèle n'est installé. Ouvre un terminal et tape : ollama pull ministral-3:8b");
+ const c=choix();if(!l.includes(c.modele))choisir(c.mode,PREFERES.map(p=>l.find(x=>x.startsWith(p))).find(Boolean)||l[0]);
+ return l}
+const temoin=(t,mal)=>{const e=document.querySelector("#ia-etat");if(e){e.textContent=t;e.classList.toggle("mal",!!mal)}};
+async function preparer(){ // à l'ouverture : trouver le modèle et le charger, sans rien demander
+ if(!hote)return;if(choix().mode==="copie")return temoin("IA : copier-coller");
+ temoin("IA : recherche…");try{await trouver();temoin("IA : "+choix().modele);precharger()}catch{temoin("IA injoignable",true)}}
 async function parLocal(consigne,signal,surTexte){
- const model=choix().modele;if(!model){reglages();throw panne("ia","Choisis d'abord un modèle dans Réglages IA.")}
+ if(!choix().modele)try{await trouver();temoin("IA : "+choix().modele)}catch(e){temoin("IA injoignable",true);reglages();throw e}
+ const model=choix().modele;
  const stop=new AbortController,arreter=()=>stop.abort();let trop=false,texte="",vu=0;
  signal?.addEventListener("abort",arreter);if(signal?.aborted)arreter();
  const montre=setTimeout(()=>{trop=true;arreter()},600000),pouls=setInterval(()=>surTexte?.(recitPartiel(texte)),30000); // signale aux joueurs que le tour est toujours en cours
@@ -136,27 +153,29 @@ async function parLocal(consigne,signal,surTexte){
   const ligne=l=>{if(!l.trim())return;const x=JSON.parse(l);if(x.error)throw panne("ia","Ollama s'est arrêté en cours de route. Ton PC manque peut-être de mémoire pour ce modèle.");texte+=x.message?.content||""};
   for(;;){const{done,value}=await flux.read();if(done)break;const l=(reste+value).split("\n");reste=l.pop();l.forEach(ligne);
    if(surTexte&&Date.now()-vu>700){const p=recitPartiel(texte);if(p){vu=Date.now();surTexte(p)}}}
-  ligne(reste);return extraire(texte)
+  ligne(reste);temoin("IA : "+model);return extraire(texte)
  }catch(e){
   if(e?.code==="ia"||e?.code==="invalid_json")throw e;
   if(trop)throw panne("ia","Le modèle a mis plus de 10 minutes. Essaie un modèle plus petit.");
   if(stop.signal.aborted)throw{code:"cancelled"};
-  throw panne("ia",texte?"La liaison avec Ollama s'est coupée. Réessaie.":"Ollama ne répond pas. Vérifie qu'il est lancé et que cette page y est autorisée (Réglages IA). Si ton navigateur demande l'accès au réseau local ou aux appareils, accepte.")
+  if(texte)throw panne("ia","La liaison avec Ollama s'est coupée. Réessaie.");
+  temoin("IA injoignable",true);const cause=await pourquoi();reglages();throw panne("ia",cause)
  }finally{genere=false;clearTimeout(montre);clearInterval(pouls);signal?.removeEventListener("abort",arreter)}}
 // Pour ajouter un autre maître du jeu : une fonction (consigne, signal, surTexte) qui rend l'objet JSON demandé, et une ligne ici.
 const MAITRES={copie:parCopie,local:parLocal};
 window.JDR_LOCAL=()=>hote&&choix().mode==="local"; // consigne courte, dés décidés par le code
 window.JDR_LEGER=()=>genere; // la 3D ralentit pendant que le modèle utilise la carte graphique
-const sample={json:(c,o={})=>(MAITRES[choix().mode]||parCopie)(c,o.signal,o.surTexte)};
+const sample={json:(c,o={})=>MAITRES[choix().mode](c,o.signal,o.surTexte)};
 function reglages(){
  const c=choix(),rond="width:22px;height:22px;margin:0 8px 0 0;flex:none",ligne="display:flex;align-items:center;font-weight:500";
  const loc=el("input",{type:"radio",name:"ia",id:"ia-local",checked:c.mode==="local",style:rond}),cop=el("input",{type:"radio",name:"ia",id:"ia-copie",checked:c.mode!=="local",style:rond});
- const mod=el("select",{id:"ia-modele"},...(c.modele?[el("option",{value:c.modele},c.modele)]:[])),info=el("p",{className:"info",role:"status",style:"margin-bottom:10px"},"Clique sur le bouton pour chercher tes modèles. Ton navigateur peut demander l'accès à ton PC : accepte.");
- const cherche=el("button",{type:"button",onclick:async()=>{cherche.disabled=true;info.textContent="Recherche…";try{const l=await modeles();mod.replaceChildren(...l.map(x=>el("option",{value:x},x)));if(l.includes(c.modele))mod.value=c.modele;info.textContent=l.length?`${l.length} modèle${l.length>1?"s":""} trouvé${l.length>1?"s":""}.`:"Ollama répond, mais aucun modèle n'est installé."}catch{info.textContent="Ollama ne répond pas. Si tu as refusé l'accès au réseau local ou aux appareils, clique sur l'icône à gauche de l'adresse de la page pour l'autoriser. Sinon, vérifie les étapes ci-dessous."}cherche.disabled=false}},"Chercher mes modèles");
+ const mod=el("select",{id:"ia-modele"},...(c.modele?[el("option",{value:c.modele},c.modele)]:[])),info=el("p",{className:"info",role:"status",style:"margin-bottom:10px"},"");
+ const cherche=el("button",{type:"button",onclick:async()=>{cherche.disabled=true;info.textContent="Recherche de l'IA de ton PC…";try{const l=await trouver();mod.replaceChildren(...l.map(x=>el("option",{value:x},x)));mod.value=choix().modele;info.textContent="L'IA de ton PC répond. Tu n'as rien à copier.";if(choix().mode==="local"){temoin("IA : "+choix().modele);precharger()}}catch(e){info.textContent=e.texte||"Ollama ne répond pas."}cherche.disabled=false}},"Réessayer");
  const ori=location.origin,bloc=el("div",{},info,cherche,el("label",{style:"margin-top:14px"},"Modèle",mod),el("details",{style:"margin-bottom:14px"},el("summary",{style:"cursor:pointer;font-weight:700"},"Première installation"),el("ol",{},
   el("li",{},"Installe Ollama depuis ",el("a",{href:"https://ollama.com/download",target:"_blank",rel:"noopener"},"ollama.com"),"."),el("li",{},"Télécharge un modèle, par exemple dans un terminal : ",el("code",{},"ollama pull ministral-3:8b")," (ou ",el("code",{},"qwen3.5:4b"),", plus léger)"),el("li",{},"Autorise cette page : ajoute la variable d'environnement ",el("code",{},"OLLAMA_ORIGINS")," avec la valeur ",el("code",{},ori),"."),el("li",{},"Quitte Ollama complètement, puis relance-le. Le premier tour est le plus long, car le modèle se charge."),el("li",{},"Utilise Chrome, Edge ou Firefox. Safari peut bloquer la connexion."))));
  const voir=()=>bloc.hidden=!loc.checked;loc.onchange=cop.onchange=voir;voir();
- const d=fenetre(el("h2",{},"Réglages de l'IA"),el("p",{},"Les deux choix sont gratuits à l'usage."),el("label",{style:ligne},cop,"Mon Claude, par copier-coller à chaque tour"),el("label",{style:ligne},loc,"Un modèle installé sur mon PC, automatique"),bloc,el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:()=>{ecrire("ia",JSON.stringify({mode:loc.checked?"local":"copie",modele:mod.value||c.modele||""}));d.close();precharger()}},"Enregistrer"),el("button",{type:"button",className:"nu",onclick:()=>d.close()},"Annuler")))}
+ const d=fenetre(el("h2",{},"Réglages de l'IA"),el("p",{},"Les deux choix sont gratuits à l'usage."),el("label",{style:ligne},loc,"L'IA de mon PC, automatique"),bloc,el("label",{style:ligne},cop,"Mon Claude, en copiant-collant à chaque tour"),el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:()=>{choisir(loc.checked?"local":"copie",mod.value||choix().modele);d.close();preparer()}},"Enregistrer"),el("button",{type:"button",className:"nu",onclick:()=>d.close()},"Annuler")));
+ if(loc.checked)cherche.click();else loc.addEventListener("change",()=>cherche.click(),{once:true})}
 
 /* ---------- Invitation et sauvegarde ---------- */
 const adresse=()=>location.origin+location.pathname+"#table="+code;
@@ -171,7 +190,8 @@ window.claude={use:async n=>n==="db"?{doc,collection:col}:n==="user"?{id:()=>moi
 addEventListener("hashchange",()=>location.reload());
 const barre=document.querySelector("claude-header"),bouton=(t,f)=>el("button",{className:"nu",onclick:f},t);
 barre.querySelector("h1").after(el("span",{id:"liaison",role:"status"},"Connexion…"));
+if(hote)barre.querySelector("#liaison").after(el("button",{id:"ia-etat",type:"button",title:"Réglages IA",onclick:()=>reglages()},"IA : recherche…"));
 if(hote)barre.append(bouton("Inviter",inviter),bouton("Réglages IA",reglages),bouton("Sauvegarde",sauvegarde));
 else barre.append(bouton("Ma propre table",()=>{location.hash=""}));
-ouvrir();precharger();
+ouvrir();preparer();
 }

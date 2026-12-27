@@ -6,7 +6,7 @@ def r(a,b):
     global s
     assert s.count(a)==1,a;s=s.replace(a,b)
 r('<meta charset="utf-8">',f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{csp}">\n<meta name="referrer" content="no-referrer">')
-r("</style>","#liaison{font-size:15px;padding:3px 10px;border-radius:20px;background:#ffffff1c;white-space:nowrap}#liaison.mal{background:var(--feu);color:#fff}\n@media(max-width:860px){claude-header{flex-wrap:wrap}claude-header h1{flex:1 1 60%}}\n</style>")
+r("</style>","#liaison{font-size:15px;padding:3px 10px;border-radius:20px;background:#ffffff1c;white-space:nowrap}#ia-etat{font-size:15px;min-height:0;padding:3px 10px;border:0;border-radius:20px;background:#ffffff1c;color:inherit;white-space:nowrap;font-weight:400}#ia-etat.mal,#liaison.mal{background:var(--feu);color:#fff}\n@media(max-width:860px){claude-header{flex-wrap:wrap}claude-header h1{flex:1 1 60%}}\n</style>")
 r('<script src="three.min.js">','<script src="peerjs.min.js"></script>\n<script src="plateforme.js"></script>\n<script src="three.min.js">')
 (site/"index.html").write_text(s)
 for f in("scene.js","plateforme.js"):shutil.copyfile(ici/f,site/f)
