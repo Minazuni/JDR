@@ -6,7 +6,7 @@ Un jeu de rôle en ligne autour d'une table en 3D, avec une IA maître du jeu.
 
 ## Jouer
 
-1. Le meneur ouvre la page, prépare une campagne et clique sur **Inviter** pour copier le lien.
+1. Le meneur ouvre la page, choisit une aventure et clique sur **Inviter** pour copier le lien.
 2. Les joueurs ouvrent ce lien. Ils n'ont besoin d'aucun compte.
 3. Le meneur garde sa page ouverte pendant la partie : c'est son navigateur qui enregistre tout.
 
@@ -14,7 +14,7 @@ Un jeu de rôle en ligne autour d'une table en 3D, avec une IA maître du jeu.
 
 Le jeu utilise l'IA installée sur le PC du meneur avec [Ollama](https://ollama.com/download). Il trouve le modèle tout seul à l'ouverture, et rien n'est payant à l'usage.
 
-Sans Ollama, le meneur peut choisir dans **Réglages IA** de passer par son propre Claude, en copiant-collant à chaque tour.
+Sans Ollama, le meneur peut choisir dans **Menu**, puis **Réglages de l’IA**, de passer par son propre Claude, en copiant-collant à chaque tour.
 
 Pour Ollama, il faut autoriser l'adresse de la page dans la variable d'environnement `OLLAMA_ORIGINS`, puis relancer Ollama. Le premier tour est long, car le modèle se charge. Dans ce mode, le jeu décide lui-même des jets de dés et tient le résumé de la campagne.
 
