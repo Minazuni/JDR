@@ -1,0 +1,177 @@
+// Version web : remplace ce que claude.ai fournissait (données partagées, identité, IA).
+// Le navigateur du meneur garde la partie. Les joueurs s'y relient directement (WebRTC, via PeerJS).
+// L'IA est gratuite : un modèle installé sur le PC du meneur (Ollama), ou son propre Claude par copier-coller. Aucune clé nulle part.
+{
+window.JDR_WEB=true;
+const lire=k=>{try{return localStorage.getItem("jdrweb:"+k)}catch{return null}},ecrire=(k,v)=>{try{v==null?localStorage.removeItem("jdrweb:"+k):localStorage.setItem("jdrweb:"+k,v);return true}catch{return false}};
+const hasard=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>"abcdefghjkmnpqrstuvwxyz23456789"[x%31]).join("");
+const invite=/^#table=([a-z0-9]{12})$/.exec(location.hash)?.[1];
+const code=lire("code")||hasard(12);
+const hote=!invite||invite===code;
+if(hote)ecrire("code",code);
+let jeton=lire("jeton");if(!/^[a-z0-9]{32}$/.test(jeton||"")){jeton=hasard(32);ecrire("jeton",jeton)}
+const empreinte=async t=>"j"+[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].slice(0,12).map(x=>x.toString(16).padStart(2,"0")).join("");
+const moi=empreinte(jeton);
+
+/* ---------- Données ---------- */
+let docs=new Map,synchro=hote,abos=new Set,timer=0;
+const verrous=new Map;
+if(hote)try{docs=new Map(Object.entries(JSON.parse(lire("partie")||"{}")));docs.forEach(d=>{if(d?.ecrit)d.ecrit=null})}catch{} // un tour interrompu par la fermeture de la page est à refaire
+const garder=()=>{clearTimeout(timer);timer=setTimeout(sauver,150)};
+const sauver=()=>{clearTimeout(timer);if(hote&&!ecrire("partie",JSON.stringify(Object.fromEntries(docs))))etat("Sauvegarde pleine : télécharge ta partie",true)};
+if(hote)addEventListener("pagehide",sauver);
+const prevenir=()=>abos.forEach(f=>f());
+const fusion=(a,b)=>{const o={...a};for(const[k,v]of Object.entries(b))o[k]=v&&typeof v==="object"&&!Array.isArray(v)&&o[k]&&typeof o[k]==="object"&&!Array.isArray(o[k])?fusion(o[k],v):v;return o};
+const secret=p=>p==="mj"||p.startsWith("mj/");
+function appliquer(op,p,d){ // chez le meneur seulement
+ if(op==="acquire"){const v=verrous.get(p);if(v&&v.h!==d.holder&&v.t>Date.now())return{acquired:false};verrous.set(p,{h:d.holder,t:Date.now()+Math.min(6e5,Math.max(1000,d.ttlMs||3e4))});return{acquired:true}}
+ if(op==="set")docs.set(p,structuredClone(d));
+ else if(op==="update"){if(!docs.has(p))throw{code:"invalid_argument"};docs.set(p,fusion(docs.get(p),structuredClone(d)))}
+ else if(op==="delete")docs.delete(p);else throw{code:"invalid_argument"};
+ garder();if(!secret(p))diffuser({t:"doc",p,d:docs.get(p)??null});prevenir();return null}
+/* Ce qu'un joueur a le droit d'écrire : sa fiche et ses réponses, rien d'autre */
+const T=(v,n)=>typeof v==="string"?v.slice(0,n):"",N=(v,a,b)=>Math.max(a,Math.min(b,Math.round(Number(v)||0)));
+function permis(id,op,p,d){
+ const m=/^campagnes\/([\w-]{1,60})\/(joueurs|reponses)\/([\w-]{1,20})$/.exec(p);if(!m||!docs.has("campagnes/"+m[1]))return null;
+ const camp=docs.get("campagnes/"+m[1]),avant=docs.get(p);
+ if(m[2]==="joueurs"){
+  if(!/^s[0-7]$/.test(m[3])||Number(m[3].slice(1))>=camp.places||(avant?.who&&avant.who!==id))return null;
+  if(op==="acquire")return{holder:id+T(d?.holder,60),ttlMs:5000};if(op==="delete")return{};if(op!=="set"||!d||typeof d!=="object")return null;
+  if([...docs].some(([q,x])=>q!==p&&q.startsWith(`campagnes/${m[1]}/joueurs/`)&&x.who===id))return null;
+  let reste=6;const traits={};for(const t of["Force","Agilité","Esprit","Présence"]){traits[t]=Math.min(reste,N(d.traits?.[t],0,3));reste-=traits[t]}
+  const nom=T(d.nom,40).trim();if(!nom)return null;
+  return{who:id,nom,role:T(d.role,60),histoire:T(d.histoire,800),objets:(Array.isArray(d.objets)?d.objets:[]).slice(0,5).map(o=>T(o,60)).filter(Boolean),traits,couleur:T(d.couleur,9),signe:T(d.signe,12),tete:T(d.tete,12),peau:N(d.peau,0,6)}}
+ if(op!=="set"||!d||typeof d!=="object")return null;
+ const r=/^(\d+)-(s[0-7])$/.exec(m[3]),j=r&&docs.get(`campagnes/${m[1]}/joueurs/${r[2]}`);
+ if(!j||j.who!==id||Number(r[1])!==camp.tour||(camp.ecrit&&Date.now()-camp.ecrit.t<3e5))return null;
+ let jet=avant?.jet||null; // un dé lancé ne se relance pas
+ if(!jet&&d.jet){const t=[...docs].find(([q,x])=>q.startsWith(`campagnes/${m[1]}/tours/`)&&x.n===camp.tour)?.[1].tests?.find(t=>t.siege===r[2])||(camp.desCode&&["Force","Agilité","Esprit","Présence"].includes(d.jet.trait)?{trait:d.jet.trait,difficulte:{calme:10,tendu:12,mortel:15}[camp.danger]||12}:null);
+  if(t){const f=N(d.jet.d,1,20),bonus=j.traits?.[t.trait]||0;jet={trait:t.trait,d:f,bonus,difficulte:t.difficulte,reussi:f===20||(f!==1&&f+bonus>=t.difficulte)}}}
+ return{tour:camp.tour,siege:r[2],nom:j.nom,texte:T(d.texte,2000),pret:!!d.pret,jet,t:avant?.t||Date.now()}}
+
+/* ---------- Liaison entre navigateurs ---------- */
+const liens=new Map,attente=new Map;let peer=null,lien=null,num=0,essai=0;
+const diffuser=x=>liens.forEach((id,c)=>{if(c.open)c.send(x)});
+const options=window.JDR_PEER||{};
+function etat(t,mal){const e=document.querySelector("#liaison");if(e){e.textContent=t;e.classList.toggle("mal",!!mal)}}
+const compter=()=>etat(liens.size?`${liens.size} joueur${liens.size>1?"s":""} relié${liens.size>1?"s":""}`:"Table ouverte");
+function accueillir(c){
+ let id=null,quota=0;const lim=setInterval(()=>quota=0,10000);
+ c.on("data",async x=>{
+  if(!x||typeof x!=="object"||++quota>120)return;
+  if(x.t==="salut"&&!id&&/^[a-z0-9]{32}$/.test(x.jeton||"")){id=await empreinte(x.jeton);if(liens.size>=20)return c.close();liens.set(c,id);compter();c.send({t:"tout",docs:Object.fromEntries([...docs].filter(([p])=>!secret(p)))});return}
+  if(x.t==="op"&&id){let rep;try{const p=T(x.p,200),d=permis(id,x.op,p,x.d);if(!d)throw{code:"invalid_argument"};rep={ok:true,v:appliquer(x.op,p,d)}}catch(e){rep={ok:false,code:e?.code||"unavailable"}}c.send({t:"rep",n:x.n,...rep})}});
+ const fin=()=>{clearInterval(lim);liens.delete(c);compter()};c.on("close",fin);c.on("error",fin)}
+function ouvrir(){
+ if(!window.Peer)return etat("Liaison indisponible",true);
+ peer=hote?new Peer("jdr-table-"+code,options):new Peer(options);
+ peer.on("open",()=>{essai=0;hote?compter():relier()});
+ if(hote)peer.on("connection",accueillir);
+ peer.on("disconnected",()=>{if(!peer.destroyed)setTimeout(()=>{try{if(peer.disconnected&&!peer.destroyed)peer.reconnect()}catch{}},3000)});
+ peer.on("error",e=>{
+  if(e.type==="unavailable-id")return etat("Déjà ouverte dans un autre onglet",true);
+  if(e.type==="peer-unavailable")return perdu("En attente du meneur");
+  etat("Connexion en cours…",true);if(peer.destroyed)setTimeout(ouvrir,Math.min(30000,2000*2**essai++))})}
+let relance=0;
+function perdu(m){lien=null;etat(m,true);attente.forEach(a=>a.non({code:"unavailable"}));attente.clear();clearTimeout(relance);relance=setTimeout(()=>{if(peer.disconnected)return perdu(m);relier()},4000)}
+function relier(){
+ if(lien?.open)return;const c=lien=peer.connect("jdr-table-"+invite,{reliable:true});
+ const trop=setTimeout(()=>{if(!c.open){c.close();if(lien===c)perdu("En attente du meneur")}},15000);
+ c.on("open",()=>{clearTimeout(trop);c.send({t:"salut",jeton})});
+ c.on("data",x=>{if(x?.t==="tout"){docs=new Map(Object.entries(x.docs));synchro=true;etat("Relié à la table");prevenir()}
+  else if(x?.t==="doc"){x.d?docs.set(x.p,x.d):docs.delete(x.p);prevenir()}
+  else if(x?.t==="rep"){const a=attente.get(x.n);attente.delete(x.n);x.ok?a?.oui(x.v):a?.non({code:x.code})}});
+ const fin=()=>{clearTimeout(trop);if(lien===c)perdu("Meneur déconnecté, nouvelle tentative…")};c.on("close",fin);c.on("error",fin)}
+async function op(o,p,d){
+ if(hote)return appliquer(o,p,d);
+ if(!lien?.open)throw{code:"unavailable"};
+ const n=++num;return new Promise((oui,non)=>{attente.set(n,{oui,non});lien.send({t:"op",n,op:o,p,d:d??null});setTimeout(()=>{if(attente.delete(n))non({code:"unavailable"})},15000)})}
+
+/* ---------- Même interface que sur claude.ai ---------- */
+const meta={fromCache:false,hasPendingWrites:false},snap=(p)=>{const v=docs.get(p);return{id:p.split("/").pop(),exists:!!v,data:()=>v?structuredClone(v):undefined,metadata:meta}};
+const suivre=(vue,f)=>{let avant;const g=()=>{if(!synchro)return;const s=vue(),k=JSON.stringify(s.docs?s.docs.map(d=>[d.id,d.data()]):s.data()??null);if(k!==avant){avant=k;f(s)}};abos.add(g);queueMicrotask(g);return()=>abos.delete(g)};
+const doc=p=>({id:p.split("/").pop(),path:p,get:async()=>snap(p),set:d=>op("set",p,d).then(()=>{}),update:d=>op("update",p,d).then(()=>{}),delete:()=>op("delete",p).then(()=>{}),acquire:o=>op("acquire",p,o),collection:c=>col(p+"/"+c),onSnapshot:f=>suivre(()=>snap(p),f)});
+const col=(p,tri)=>{const vue=()=>{const n=p.split("/").length+1,l=[...docs.keys()].filter(q=>q.startsWith(p+"/")&&q.split("/").length===n).sort().map(snap);if(tri)l.sort((a,b)=>a.data()[tri]-b.data()[tri]);return{docs:l,size:l.length,empty:!l.length,metadata:meta}};
+ return{path:p,get:async()=>vue(),onSnapshot:f=>suivre(vue,f),orderBy:t=>col(p,t),limit:()=>col(p,tri),doc:i=>doc(p+"/"+(i||hasard(14))),add:async d=>{const r=doc(p+"/"+hasard(14));await r.set(d);return r}}};
+
+/* ---------- Maître du jeu ---------- */
+const OLLAMA="http://localhost:11434";
+const choix=()=>{try{return JSON.parse(lire("ia")||"{}")}catch{return{}}};
+function extraire(t){const s=String(t).replace(/^\uFEFF/,"");for(const x of[s,/```(?:json)?\s*([\s\S]*?)```/.exec(s)?.[1],s.slice(s.indexOf("{"),s.lastIndexOf("}")+1)])if(x)try{const v=JSON.parse(x);if(v&&typeof v==="object")return v}catch{}throw{code:"invalid_json"}}
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[c,v]of Object.entries(a))c.startsWith("on")?e.addEventListener(c.slice(2),v):c in e&&c!=="style"?e[c]=v:e.setAttribute(c,v);e.append(...k.filter(Boolean));return e};
+const fenetre=(...k)=>{const d=el("dialog",{},...k);document.body.append(d);d.addEventListener("close",()=>d.remove());d.showModal();return d};
+function parCopie(consigne,signal){return new Promise((oui,non)=>{
+ const zone=el("textarea",{id:"ia-reponse",style:"min-height:120px",placeholder:"Colle ici toute la réponse de Claude"}),mal=el("p",{style:"color:#b02a10;font-weight:700",hidden:true},"Ce texte n'est pas une réponse complète. Copie toute la réponse de Claude, de la première à la dernière accolade.");
+ const copier=el("button",{type:"button",className:"go",onclick:async()=>{try{await navigator.clipboard.writeText(consigne);copier.textContent="Consigne copiée"}catch{secours.hidden=false;secours.select()}}},"Copier la consigne");
+ const secours=el("textarea",{hidden:true,readOnly:true,value:consigne,style:"margin-top:8px"});let fini=false;
+ const d=fenetre(el("h2",{},"Au tour du maître du jeu"),el("p",{},"Ne lis pas la réponse en détail : elle contient les secrets de l'intrigue."),
+  el("p",{},"1. Copie la consigne. "),copier,secours,el("p",{style:"margin-top:14px"},"2. ",el("a",{href:"https://claude.ai/new",target:"_blank",rel:"noopener"},"Ouvre une nouvelle conversation Claude"),", colle la consigne et envoie-la."),
+  el("p",{},"3. Copie la réponse et colle-la ici."),zone,mal,el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:()=>{try{const v=extraire(zone.value);fini=true;d.close();oui(v)}catch{mal.hidden=false}}},"Continuer l'histoire"),el("button",{type:"button",className:"nu",onclick:()=>d.close()},"Annuler")));
+ d.addEventListener("close",()=>{if(!fini)non({code:"cancelled"})});signal?.addEventListener("abort",()=>d.close())})}
+const chaine={type:"string"},entier={type:"integer"},parmi=x=>x?.length?{type:"string",enum:x}:chaine,liste=x=>({type:"array",items:x}),objet=p=>({type:"object",properties:p,required:Object.keys(p),additionalProperties:false});
+const forme=()=>{const J=window.JDR3D,s=parmi(["s0","s1","s2","s3","s4","s5","s6","s7"]);return objet({recit:chaine,lieu:chaine,decor:parmi(J?.DECORS),lumiere:parmi(J?.LUMIERES),danger:parmi(["calme","tendu","mortel"]),pv:liste(objet({siege:s,delta:entier})),objets:liste(objet({siege:s,ajoute:liste(chaine),retire:liste(chaine)})),quetes:liste(chaine),pnj:liste(objet({nom:chaine,note:chaine})),resume:chaine,secret:chaine})};
+const panne=(code,texte)=>({code,texte});
+async function local(chemin,o={}){ // les navigateurs récents demandent l'accord pour joindre un programme du PC
+ try{return await fetch(OLLAMA+chemin,{...o,targetAddressSpace:"loopback"})}catch(e){if(e.name==="AbortError"||e.name==="TimeoutError")throw e;return fetch(OLLAMA+chemin,o)}}
+const modeles=async()=>{const r=await local("/api/tags",{signal:AbortSignal.timeout(60000)});if(!r.ok)throw 0;return((await r.json()).models||[]).map(m=>String(m.name))};
+const CONTEXTE=8192,GARDE="60m"; // même contexte partout : en changer obligerait Ollama à recharger le modèle
+const poster=(chemin,corps,signal)=>local(chemin,{method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify(corps)});
+let genere=false;
+function precharger(){const{mode,modele}=choix();if(hote&&mode==="local"&&modele&&!genere)poster("/api/generate",{model:modele,keep_alive:GARDE,options:{num_ctx:CONTEXTE}}).catch(()=>{})}
+function recitPartiel(s){ // le début du récit, lu dans un JSON encore incomplet
+ const m=/"recit"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(s);if(!m)return"";
+ try{return JSON.parse('"'+m[1].replace(/\\u[0-9a-fA-F]{0,3}$/,"").replace(/[\n\r\t]/g," ")+'"')}catch{return""}}
+async function parLocal(consigne,signal,surTexte){
+ const model=choix().modele;if(!model){reglages();throw panne("ia","Choisis d'abord un modèle dans Réglages IA.")}
+ const stop=new AbortController,arreter=()=>stop.abort();let trop=false,texte="",vu=0;
+ signal?.addEventListener("abort",arreter);if(signal?.aborted)arreter();
+ const montre=setTimeout(()=>{trop=true;arreter()},600000),pouls=setInterval(()=>surTexte?.(recitPartiel(texte)),30000); // signale aux joueurs que le tour est toujours en cours
+ const demande=pense=>poster("/api/chat",{model,stream:true,...(pense?{}:{think:false}),format:forme(),keep_alive:GARDE,options:{num_ctx:CONTEXTE,temperature:.7},messages:[{role:"user",content:consigne}]},stop.signal);
+ genere=true;
+ try{
+  let r=await demande(false);if(r.status===400)r=await demande(true);
+  if(r.status===404)throw panne("ia",`Le modèle ${model} n'est pas installé dans Ollama.`);
+  if(!r.ok)throw panne("ia","Ollama a renvoyé une erreur. Ton PC manque peut-être de mémoire pour ce modèle.");
+  const flux=r.body.pipeThrough(new TextDecoderStream()).getReader();let reste="";
+  const ligne=l=>{if(!l.trim())return;const x=JSON.parse(l);if(x.error)throw panne("ia","Ollama s'est arrêté en cours de route. Ton PC manque peut-être de mémoire pour ce modèle.");texte+=x.message?.content||""};
+  for(;;){const{done,value}=await flux.read();if(done)break;const l=(reste+value).split("\n");reste=l.pop();l.forEach(ligne);
+   if(surTexte&&Date.now()-vu>700){const p=recitPartiel(texte);if(p){vu=Date.now();surTexte(p)}}}
+  ligne(reste);return extraire(texte)
+ }catch(e){
+  if(e?.code==="ia"||e?.code==="invalid_json")throw e;
+  if(trop)throw panne("ia","Le modèle a mis plus de 10 minutes. Essaie un modèle plus petit.");
+  if(stop.signal.aborted)throw{code:"cancelled"};
+  throw panne("ia",texte?"La liaison avec Ollama s'est coupée. Réessaie.":"Ollama ne répond pas. Vérifie qu'il est lancé et que cette page y est autorisée (Réglages IA). Si ton navigateur demande l'accès au réseau local ou aux appareils, accepte.")
+ }finally{genere=false;clearTimeout(montre);clearInterval(pouls);signal?.removeEventListener("abort",arreter)}}
+// Pour ajouter un autre maître du jeu : une fonction (consigne, signal, surTexte) qui rend l'objet JSON demandé, et une ligne ici.
+const MAITRES={copie:parCopie,local:parLocal};
+window.JDR_LOCAL=()=>hote&&choix().mode==="local"; // consigne courte, dés décidés par le code
+window.JDR_LEGER=()=>genere; // la 3D ralentit pendant que le modèle utilise la carte graphique
+const sample={json:(c,o={})=>(MAITRES[choix().mode]||parCopie)(c,o.signal,o.surTexte)};
+function reglages(){
+ const c=choix(),rond="width:22px;height:22px;margin:0 8px 0 0;flex:none",ligne="display:flex;align-items:center;font-weight:500";
+ const loc=el("input",{type:"radio",name:"ia",id:"ia-local",checked:c.mode==="local",style:rond}),cop=el("input",{type:"radio",name:"ia",id:"ia-copie",checked:c.mode!=="local",style:rond});
+ const mod=el("select",{id:"ia-modele"},...(c.modele?[el("option",{value:c.modele},c.modele)]:[])),info=el("p",{className:"info",role:"status",style:"margin-bottom:10px"},"Clique sur le bouton pour chercher tes modèles. Ton navigateur peut demander l'accès à ton PC : accepte.");
+ const cherche=el("button",{type:"button",onclick:async()=>{cherche.disabled=true;info.textContent="Recherche…";try{const l=await modeles();mod.replaceChildren(...l.map(x=>el("option",{value:x},x)));if(l.includes(c.modele))mod.value=c.modele;info.textContent=l.length?`${l.length} modèle${l.length>1?"s":""} trouvé${l.length>1?"s":""}.`:"Ollama répond, mais aucun modèle n'est installé."}catch{info.textContent="Ollama ne répond pas. Si tu as refusé l'accès au réseau local ou aux appareils, clique sur l'icône à gauche de l'adresse de la page pour l'autoriser. Sinon, vérifie les étapes ci-dessous."}cherche.disabled=false}},"Chercher mes modèles");
+ const ori=location.origin,bloc=el("div",{},info,cherche,el("label",{style:"margin-top:14px"},"Modèle",mod),el("details",{style:"margin-bottom:14px"},el("summary",{style:"cursor:pointer;font-weight:700"},"Première installation"),el("ol",{},
+  el("li",{},"Installe Ollama depuis ",el("a",{href:"https://ollama.com/download",target:"_blank",rel:"noopener"},"ollama.com"),"."),el("li",{},"Télécharge un modèle, par exemple dans un terminal : ",el("code",{},"ollama pull ministral-3:8b")," (ou ",el("code",{},"qwen3.5:4b"),", plus léger)"),el("li",{},"Autorise cette page : ajoute la variable d'environnement ",el("code",{},"OLLAMA_ORIGINS")," avec la valeur ",el("code",{},ori),"."),el("li",{},"Quitte Ollama complètement, puis relance-le. Le premier tour est le plus long, car le modèle se charge."),el("li",{},"Utilise Chrome, Edge ou Firefox. Safari peut bloquer la connexion."))));
+ const voir=()=>bloc.hidden=!loc.checked;loc.onchange=cop.onchange=voir;voir();
+ const d=fenetre(el("h2",{},"Réglages de l'IA"),el("p",{},"Les deux choix sont gratuits à l'usage."),el("label",{style:ligne},cop,"Mon Claude, par copier-coller à chaque tour"),el("label",{style:ligne},loc,"Un modèle installé sur mon PC, automatique"),bloc,el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:()=>{ecrire("ia",JSON.stringify({mode:loc.checked?"local":"copie",modele:mod.value||c.modele||""}));d.close();precharger()}},"Enregistrer"),el("button",{type:"button",className:"nu",onclick:()=>d.close()},"Annuler")))}
+
+/* ---------- Invitation et sauvegarde ---------- */
+const adresse=()=>location.origin+location.pathname+"#table="+code;
+function inviter(){const u=el("input",{id:"lien",readOnly:true,value:adresse(),onfocus:e=>e.target.select()}),b=el("button",{type:"button",className:"go",onclick:async()=>{try{await navigator.clipboard.writeText(adresse());b.textContent="Lien copié"}catch{u.focus()}}},"Copier le lien");
+ const d=fenetre(el("h2",{},"Inviter tes amis"),el("p",{},"Envoie ce lien. Ils l'ouvrent dans leur navigateur, sans compte ni installation. Garde ta page ouverte pendant la partie."),u,el("p",{className:"info",style:"margin-top:10px"},"Toute personne qui a ce lien peut prendre une place libre. Vos navigateurs se relient directement, ce qui peut montrer votre adresse IP aux autres joueurs."),el("div",{className:"rang"},b,el("button",{type:"button",className:"nu",onclick:()=>d.close()},"Fermer")))}
+function sauvegarde(){
+ const mal=el("p",{style:"color:#b02a10;font-weight:700",hidden:true},"Ce fichier n'est pas une sauvegarde de la table.");let lu=null;
+ const ok=el("button",{type:"button",className:"go",hidden:true,onclick:()=>{docs=new Map(Object.entries(lu.docs));sauver();ecrire("code",lu.code);location.hash="";location.reload()}},"Remplacer la partie actuelle");
+ const f=el("input",{type:"file",id:"fichier",accept:".json",onchange:async()=>{mal.hidden=ok.hidden=true;try{const x=JSON.parse(await f.files[0].text());if(x.jeu!=="table-jdr"||!/^[a-z0-9]{12}$/.test(x.code)||typeof x.docs!=="object"||!x.docs)throw 0;lu=x;ok.hidden=false}catch{mal.hidden=false}}});
+ const d=fenetre(el("h2",{},"Sauvegarde"),el("p",{},"La partie est enregistrée dans ce navigateur. Télécharge une copie de temps en temps : effacer les données du navigateur l'effacerait. Le fichier contient les secrets de l'intrigue."),el("button",{type:"button",className:"go",onclick:()=>{const a=el("a",{href:URL.createObjectURL(new Blob([JSON.stringify({jeu:"table-jdr",code,docs:Object.fromEntries(docs)})],{type:"application/json"})),download:"table-jdr-"+new Date().toLocaleDateString("fr-CA")+".json"});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}},"Télécharger une copie"),el("label",{style:"margin-top:18px"},"Reprendre depuis une copie",f),mal,el("div",{className:"rang"},ok,el("button",{type:"button",className:"nu",onclick:()=>d.close()},"Fermer")))}
+window.claude={use:async n=>n==="db"?{doc,collection:col}:n==="user"?{id:()=>moi,isOwner:async()=>hote,can:async()=>true}:n==="sample"&&hote?sample:null};
+addEventListener("hashchange",()=>location.reload());
+const barre=document.querySelector("claude-header"),bouton=(t,f)=>el("button",{className:"nu",onclick:f},t);
+barre.querySelector("h1").after(el("span",{id:"liaison",role:"status"},"Connexion…"));
+if(hote)barre.append(bouton("Inviter",inviter),bouton("Réglages IA",reglages),bouton("Sauvegarde",sauvegarde));
+else barre.append(bouton("Ma propre table",()=>{location.hash=""}));
+ouvrir();precharger();
+}

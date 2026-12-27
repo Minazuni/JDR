@@ -1,0 +1,31 @@
+# La table de JDR
+
+Un jeu de rôle en ligne autour d'une table en 3D, avec une IA maître du jeu.
+
+**Jouer : https://minazuni.github.io/JDR/**
+
+## Jouer
+
+1. Le meneur ouvre la page, prépare une campagne et clique sur **Inviter** pour copier le lien.
+2. Les joueurs ouvrent ce lien. Ils n'ont besoin d'aucun compte.
+3. Le meneur garde sa page ouverte pendant la partie : c'est son navigateur qui enregistre tout.
+
+## Le maître du jeu
+
+Dans **Réglages IA**, le meneur choisit entre deux solutions gratuites à l'usage :
+
+- son propre Claude, par copier-coller à chaque tour ;
+- un modèle installé sur son PC avec [Ollama](https://ollama.com/download), automatique.
+
+Pour Ollama, il faut autoriser l'adresse de la page dans la variable d'environnement `OLLAMA_ORIGINS`, puis relancer Ollama. Le premier tour est long, car le modèle se charge. Dans ce mode, le jeu décide lui-même des jets de dés et tient le résumé de la campagne.
+
+## Bon à savoir
+
+- Les navigateurs se relient directement (WebRTC). Le serveur public gratuit de PeerJS sert seulement à les mettre en contact. Certains réseaux d'entreprise ou d'école bloquent cette liaison.
+- La partie est stockée dans le navigateur du meneur. Le bouton **Sauvegarde** en télécharge une copie.
+
+## Modifier le jeu
+
+Le code est dans `source/`. `python3 source/construire.py` met à jour `docs/`, le dossier que GitHub Pages publie.
+
+Bibliothèques incluses : three.js et PeerJS, sous licence MIT (textes dans `docs/`).
