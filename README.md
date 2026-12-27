@@ -22,7 +22,7 @@ Pour Ollama, il faut autoriser l'adresse de la page dans la variable d'environne
 
 - Vue à la première personne, à la troisième ou d'ensemble. Tourner la tête se voit chez les autres joueurs.
 - Le chat vocal relie directement les joueurs. Rien n'est enregistré ni envoyé à l'IA.
-- Le récit est lu par la voix française du navigateur, réglable par chacun.
+- Le récit est lu par une voix française naturelle, calculée sur l'appareil de chaque joueur (Piper, 39 Mo la première fois).
 
 ## Bon à savoir
 
@@ -33,4 +33,4 @@ Pour Ollama, il faut autoriser l'adresse de la page dans la variable d'environne
 
 Le code est dans `source/`. `python3 source/construire.py` met à jour `docs/`, le dossier que GitHub Pages publie.
 
-Bibliothèques incluses : three.js et PeerJS, sous licence MIT (textes dans `docs/`).
+Bibliothèques incluses : three.js et PeerJS, sous licence MIT (textes dans `docs/`). La voix a ses propres licences, dans `docs/voix/LICENCES.txt`.

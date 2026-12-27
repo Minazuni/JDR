@@ -2,7 +2,7 @@
 // Le navigateur du meneur garde la partie. Les joueurs s'y relient directement (WebRTC, via PeerJS).
 // L'IA est gratuite : un modèle installé sur le PC du meneur (Ollama), ou son propre Claude par copier-coller. Aucune clé nulle part.
 {
-window.JDR_WEB=true;
+window.JDR_WEB=true;window.JDR_VOIX="voix/voix.js";
 const lire=k=>{try{return localStorage.getItem("jdrweb:"+k)}catch{return null}},ecrire=(k,v)=>{try{v==null?localStorage.removeItem("jdrweb:"+k):localStorage.setItem("jdrweb:"+k,v);return true}catch{return false}};
 const hasard=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>"abcdefghjkmnpqrstuvwxyz23456789"[x%31]).join("");
 const invite=/^#table=([a-z0-9]{12})$/.exec(location.hash)?.[1];
@@ -106,7 +106,7 @@ async function rejoindre(){
  if(souci)fenetre(el("h2",{},"Tu écoutes sans micro"),el("p",{},souci),el("p",{},"En attendant, tu entends les autres."),el("div",{className:"rang"},el("button",{type:"button",className:"go",onclick:e=>e.target.closest("dialog").close()},"Compris")))}
 function quitter(){V.on=false;annoncer();clearInterval(V.tic);clearInterval(V.suivi);for(const p of[...V.appels.keys()])raccrocher(p);V.source?.disconnect();V.source=V.brut=null;V.flux?.getTracks().forEach(t=>t.stop());V.flux=null;V.sourd=false;barreVocale()}
 function porte(){ // pendant que la voix du maître du jeu lit, le micro ne s'ouvre que si tu parles vraiment : ses mots ne reviennent pas en écho
- const lit=window.speechSynthesis?.speaking&&!document.hidden;if(V.brut&&V.brut()>.22)V.ouvert=Date.now();
+ const lit=window.JDR_PARLE?.()&&!document.hidden;if(V.brut&&V.brut()>.22)V.ouvert=Date.now();
  V.gain.gain.setTargetAtTime(V.mic&&!V.sourd&&(!lit||Date.now()-V.ouvert<500)?1:0,V.ctx.currentTime,.015)}
 window.JDR_VIF={
  niveau:w=>{if(!V.on||!w)return 0;if(w===V.moi)return V.mien();for(const a of V.appels.values())if(a.w===w&&a.niveau)return a.niveau();return 0},

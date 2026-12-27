@@ -1,0 +1,13 @@
+Voix naturelle du maître du jeu
+
+modele.onnx : voix française « upmc » de Piper (Pierre et Jessica).
+  Données : https://github.com/marytts/upmc-pierre-data, licence CC BY-SA 4.0
+  Modèle : https://huggingface.co/rhasspy/piper-voices (fr_FR-upmc-medium)
+  Modification : poids enregistrés en demi-précision pour réduire le téléchargement. Même licence, CC BY-SA 4.0.
+
+piper_phonemize.js, .wasm, .data : piper-phonemize avec espeak-ng, compilés par https://github.com/diffusion-studio/piper-wasm
+  piper-phonemize : licence MIT, https://github.com/rhasspy/piper-phonemize
+  espeak-ng : licence GPL version 3 ou suivante, code source : https://github.com/rhasspy/espeak-ng
+  Modification : seules les données du français et de l'anglais sont gardées dans le fichier .data.
+
+ort.*, ort-wasm-* : ONNX Runtime Web 1.22.0, licence MIT, https://github.com/microsoft/onnxruntime
