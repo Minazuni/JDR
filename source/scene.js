@@ -395,7 +395,7 @@ window.creerScene3D=(hote,onImage)=>{
   if(k!==cleMaq){cleMaq=k;if(maq){sc.remove(maq);jeter(maq);maq=null}if(k){maq=maquette(e.decor,e.lieu);maq.position.y=H;maq.scale.y=calme.matches?1:.01;sc.add(maq)}}
   const L=LUMIERES[e.lumiere]||LUMIERES.jour;couleurL.set(L[0]);forceL=L[1];orage=e.lumiere==="orage";
   places.length>e.nb&&places.splice(e.nb).forEach(p=>{sc.remove(p.g);jeter(p.g)});
-  for(let i=0;i<e.nb;i++){const j=e.joueurs[i],kj=j?[j.couleur,j.tete,j.peau].join():"",a=angle(i,e.nb);let p=places[i];
+  for(let i=0;i<e.nb;i++){const j=e.joueurs[i],kj=j?[j.couleur,j.tete,j.peau,j.app?JSON.stringify(j.app):""].join():"",a=angle(i,e.nb);let p=places[i];
    if(!p||p.k!==kj){if(p){sc.remove(p.g);jeter(p.g)}const g=grp(fondre(Object.assign(chaise(),{userData:{ombre:1}})),fondre(Object.assign(grp(chope(-.95,H,1.6)),{userData:{ombre:1}})));p=places[i]={g,k:kj,ph:i*1.7,lev:0};if(j){p.c=perso(j);p.c.position.z=.1;g.add(p.c)}sc.add(g)}
    p.a=a;p.g.position.set(Math.cos(a)*SIEGE,0,Math.sin(a)*SIEGE);p.g.rotation.y=-a-PI/2}
   jeter(pions);pions.clear();if(e.decor)e.joueurs.forEach((j,i)=>{if(!j)return;const a=angle(i,e.nb),o=reel()?grp(m(tourne([[0,0],[.13,0],[.135,.03],[.1,.055],[.06,.09],[.045,.2],[.065,.235],[.04,.25],[.06,.29],[.07,.325],[.05,.375],[0,.395]],28),new T.MeshPhysicalMaterial({color:j.couleur,roughness:.35,clearcoat:.8,clearcoatRoughness:.2})),m(tourne([[.137,.028],[.142,.036],[.137,.044]],28),OR())):grp(m(cyl(.13,.16,.05,12),"#22160d",0,.02,0),m(cone(.11,.32,10),j.couleur,0,.2,0),m(sph(.085,10,8),PEAUX[j.peau]||PEAUX[0],0,.4,0));if(j.pv<=0)o.rotation.x=1.4;o.position.set(Math.cos(a)*.34,H+.23,Math.sin(a)*.34);pions.add(o)});
@@ -478,9 +478,15 @@ window.creerScene3D=(hote,onImage)=>{
  const api={cout:()=>({appels:ren.info.render.calls,triangles:ren.info.render.triangles,textures:ren.info.memory.textures}),regler,lancer,poser(n,i){if(lance||dernier?.n===n&&dernier?.i===i&&des?.visible)return;const x=preparer(n,i);dernier={n,i};des.visible=true;des.userData.marquer(n);des.position.copy(x.fin);des.quaternion.copy(x.q)},cacherDe,mode(m){mode=m;libre=false;cadre();oeil.d=3.7;Object.assign(cur,{az:vis.az})},zoom,decaler(k){bas=k;taille()}};
  return api};
 /* Portrait pour la fiche de personnage */
-window.creerPortrait3D=toile=>{const ren=new T.WebGLRenderer({canvas:toile,antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio||1,2));ren.setSize(toile.clientWidth||200,toile.clientHeight||200,false);ren.toneMapping=T.ACESFilmicToneMapping;
- const sc=new T.Scene,cam=new T.PerspectiveCamera(30,(toile.clientWidth||200)/(toile.clientHeight||200),.1,50),l=new T.DirectionalLight("#fff2dd",3);l.position.set(3,6,6);sc.add(new T.HemisphereLight("#fff","#776655",2),l);cam.position.set(0,3.7,6);cam.lookAt(0,3.2,0);let g=null,k="",fin=false;
- const b=t=>{if(fin)return;requestAnimationFrame(b);if(g){g.rotation.y=calme.matches?.35:Math.sin(t/1400)*.6;g.userData.maj?.(.016,t/1000);ren.render(sc,cam)}};requestAnimationFrame(b);
- return{maj(j){const n=[j.couleur,j.tete,j.peau].join();if(n===k)return;k=n;if(g){sc.remove(g);jeter(g)}g=perso(j);sc.add(g)},fin(){fin=true;ren.dispose();ren.forceContextLoss()}}};
+window.creerPortrait3D=toile=>{const ren=new T.WebGLRenderer({canvas:toile,antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio||1,2));ren.toneMapping=T.ACESFilmicToneMapping;
+ const sc=new T.Scene,cam=new T.PerspectiveCamera(30,1,.1,50),l=new T.DirectionalLight("#fff2dd",3),l2=new T.DirectionalLight("#9fb8ff",.9);l.position.set(3,6,6);l2.position.set(-5,3,-3);sc.add(new T.HemisphereLight("#fff","#776655",1.7),l,l2);let g=null,k="",fin=false,file=null,occupe=false,angle=null,larg=0,haut=0,gros=0,vg=0;
+ const v=new T.Vector3,but=new T.Vector3(0,2.75,0),reg=but.clone();let d=7.6,db=d;
+ toile.style.touchAction="pan-y";toile.addEventListener("pointerdown",e=>{const x0=e.clientX,a0=g?.rotation.y||0;toile.setPointerCapture(e.pointerId);const mv=e=>angle=a0+(e.clientX-x0)/90,up=()=>{toile.removeEventListener("pointermove",mv);toile.removeEventListener("pointerup",up);toile.removeEventListener("pointercancel",up)};toile.addEventListener("pointermove",mv);toile.addEventListener("pointerup",up);toile.addEventListener("pointercancel",up)});
+ const b=t=>{if(fin)return;requestAnimationFrame(b);if(!g)return;const L=toile.clientWidth||200,H=toile.clientHeight||200;if(L!==larg||H!==haut){larg=L;haut=H;ren.setSize(L,H,false);cam.aspect=L/H;cam.updateProjectionMatrix()}
+  g.rotation.y=angle??(calme.matches?.35:Math.sin(t/1400)*(gros?.4:.6));g.userData.maj?.(.016,t/1000);g.updateMatrixWorld(true);
+  const os=g.userData.os?.Bip01_Head;if(gros===1&&os){v.setFromMatrixPosition(os.matrixWorld);but.set(0,v.y+.16,0);db=2.6}else if(gros===2){but.set(0,2.55,0);db=8.6}else{but.set(0,2.95,0);db=7.9}
+  vg=calme.matches?1:1-Math.exp(-(t-(b.t||t))/130);b.t=t;reg.lerp(but,vg);d+=(db-d)*vg;cam.position.set(0,reg.y+d*.08,d+(gros===1&&os?v.z*.6:0));cam.lookAt(0,reg.y,gros===1&&os?v.z*.6:0);ren.render(sc,cam)};requestAnimationFrame(b);
+ const suivant=async()=>{if(occupe)return;occupe=true;while(file&&!fin){const j=file;file=null;const n=perso(j);await n.userData.pret;if(fin)break;if(g){sc.remove(g);jeter(g)}g=n;sc.add(g)}occupe=false};
+ return{maj(j){const n=[j.couleur,j.tete,j.peau,j.app?JSON.stringify(j.app):""].join();if(n===k)return;k=n;file=j;suivant()},cadre(x){gros=x;angle=null},fin(){fin=true;if(g)jeter(g);ren.dispose();ren.forceContextLoss()}}};
 window.JDR3D={salleDe,DECORS,LUMIERES:Object.keys(LUMIERES),PEAUX,TETES:["cheveux","capuche","chapeau","casque","couronne","crete","lunettes"]};
 }

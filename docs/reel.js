@@ -15,6 +15,7 @@ async function charger(avance){
   ...CORPS.map(n=>async()=>{gens["corps-"+n]=(await L.loadAsync(B+"gens/corps-"+n+".glb")).scene}),...TETES.map(n=>async()=>{gens["tete-"+n]=(await L.loadAsync(B+"gens/tete-"+n+".glb")).scene}),
   ...["male","female"].map(n=>async()=>{const a=(await L.loadAsync(B+"gens/anims-"+n+".glb")).animations;anims[n]=Object.fromEntries(a.map(c=>[c.name,c]))}),
   ...MAT.map(n=>async()=>{const t=await Promise.all(["","-n","-r"].map(s=>TL.loadAsync(B+"matieres/"+n+s+".webp")));t.forEach(x=>{x.wrapS=x.wrapT=T.RepeatWrapping;x.anisotropy=8});t[0].colorSpace=T.SRGBColorSpace;mats[n]=t})];
+ lots.push(async()=>{try{const r=await fetch(P+"catalogue.json");if(r.ok)Object.assign(CAT,await r.json())}catch{}});
  lots.push(async()=>{JDR_REEL.lion=(await TL.loadAsync(B+"matieres/lion.webp")).image});
  let fait=0,i=0;const total=lots.length;
  await Promise.all(Array.from({length:6},async()=>{while(i<total){await lots[i++]();avance?.(++fait/total)}}));JDR_REEL.actif=true;
@@ -57,6 +58,7 @@ const CLAIR=[196,148,122],BRUN=[128,88,62],NOIR=[84,56,43];
 const TON={femme:CLAIR,dame:[190,142,108],rodeur:NOIR,barbu:CLAIR,soldat:BRUN,roi:CLAIR,chauve:CLAIR,ancien:CLAIR,aubergiste:CLAIR,jeune:CLAIR};
 const lin=c=>new T.Color(c[0]/255,c[1]/255,c[2]/255).convertSRGBToLinear();
 const rapport=(a,b,min=.12,max=2.2)=>{const x=lin(a),y=lin(b),f=(p,q)=>Math.min(max,Math.max(min,p/q));return new T.Color(f(x.r,y.r),f(x.g,y.g),f(x.b,y.b))};
+const reperes=()=>{const v=()=>new T.Object3D,u={corps:v(),tete:v(),bras:[v(),v()],bouche:v()};u.bouche.scale.set(1,.16,1);u.tete.rotation.order=u.corps.rotation.order="YXZ";return u};
 const PARLE=/Clavicle|UpperArm|Forearm|Hand|Finger/;
 /* humain({corps,tete,haut,bas,peau,cape,ceinture,clip,noir}) : peau est une couleur, ou rien pour garder celle du visage */
 function humain(o){const fem=o.corps==="robe",a=anims[fem?"female":"male"],src=gens["corps-"+o.corps],s=GLTF3.clone(src),g=new T.Group,mx=new T.AnimationMixer(s);
@@ -68,10 +70,13 @@ function humain(o){const fem=o.corps==="robe",a=anims[fem?"female":"male"],src=g
  const morphes=[];gens["tete-"+o.tete].traverse(e=>{if(!e.isSkinnedMesh)return;const x=new T.SkinnedMesh(e.geometry,e.material.clone());x.bind(new T.Skeleton(e.skeleton.bones.map(b=>os[b.name]||os.Bip01_Head),e.skeleton.boneInverses),e.bindMatrix);x.castShadow=x.receiveShadow=true;x.frustumCulled=false;
   x.material.metalness=0;if(o.noir)x.material.color.set("#050405");else if(o.peau)x.material.color.copy(rapport(cible,TON[o.tete],.2,1.7));if(x.material.transparent||x.material.alphaTest){x.material.alphaTest=.35;x.material.transparent=false;x.material.side=T.DoubleSide}
   if(e.morphTargetDictionary){x.morphTargetDictionary=e.morphTargetDictionary;x.morphTargetInfluences=e.morphTargetInfluences.map(()=>0);morphes.push(x)}s.add(x)});
- const yOs=n=>new T.Vector3().setFromMatrixPosition(os[n].userData.repos),cou=yOs("Bip01_Neck"),bassin=yOs("Bip01_Pelvis"),tete=yOs("Bip01_Head");
+ const yOs=n=>new T.Vector3().setFromMatrixPosition(os[n].userData.repos),cou=yOs("Bip01_Neck"),bassin=yOs("Bip01_Pelvis");
  const vet=(nom,opt,mat)=>{const n=nappe(nom,o.corps,sk,opt),e=new T.SkinnedMesh(n.g,mat);e.bind(new T.Skeleton(sk[0].skeleton.bones,n.inv),new T.Matrix4);e.castShadow=e.receiveShadow=true;e.frustumCulled=false;s.add(e)};
  if(o.cape)vet("cape",{haut:cou.y+.035,bas:cou.y-.17,rangs:14,ep:.022,cz:cou.z+.01,jeu:.026,pli:.012,onde:.012,uv:[5,1.2],sans:/Head|Forearm|Hand|Finger|Jaw|Lip|Eye|Cheek|Mouth/},matiere("laine",{teinte:o.cape,double:1,avant:1}));
  if(o.ceinture!==false&&!fem)vet("ceinture",{haut:bassin.y+.125,bas:bassin.y+.075,rangs:3,ep:.03,cz:bassin.z,jeu:.024,uv:[8,.4],sans:/Hand|Finger|Forearm|UpperArm|Thigh/},matiere("cuir",{teinte:"#8a5a3a",double:1}));
+ return animer({s,g,os,a,mx,morphes,o})}
+/* Pose, gestes, regard, lèvres et paupières. u : les repères vides que scene.js tourne */
+function animer({s,g,os,a,mx,morphes,o,u}){const tete=new T.Vector3().setFromMatrixPosition(os.Bip01_Head.userData.repos);
  // accroche sur la tête, dans le repère du corps au repos : origine au centre du crâne
  const pose=new T.Group;s.add(pose);pose.position.set(tete.x,tete.y+.09,tete.z+.025);pose.updateMatrixWorld(true);{const inv=os.Bip01_Head.userData.repos.clone().invert().multiply(pose.matrixWorld);s.remove(pose);inv.decompose(pose.position,pose.quaternion,pose.scale);os.Bip01_Head.add(pose)}
  // animations : assis à table, et les bras qui s'animent quand il parle
@@ -79,7 +84,7 @@ function humain(o){const fem=o.corps==="robe",a=anims[fem?"female":"male"],src=g
  const bras=(o.gestes!==false)?(()=>{const c=a.talk.clone();c.tracks=c.tracks.filter(t=>PARLE.test(t.name));const x=mx.clipAction(c);x.play();x.setEffectiveWeight(0);return x})():null,repos=o.gestes!==false?jouer(a.sit_chair_idle):null;repos?.setEffectiveWeight(0);
  g.add(s);s.scale.setScalar(E);
  // scene.js tourne ces repères vides ; maj() reporte leurs angles sur les os
- const vide=()=>new T.Object3D,u={corps:vide(),tete:vide(),bras:[vide(),vide()],bouche:vide(),pose,os};u.bouche.scale.set(1,.16,1);u.tete.rotation.order=u.corps.rotation.order="YXZ";
+ u=Object.assign(u||reperes(),{pose,os});
  const q=new T.Quaternion,qp=new T.Quaternion,qi=new T.Quaternion,qr=new T.Quaternion,eu=new T.Euler(0,0,0,"YXZ");let cligne=1+Math.random()*4,geste=0,det=0;
  const tourner=(b,x,y)=>{if(!b||!x&&!y)return;b.parent.getWorldQuaternion(qp);s.getWorldQuaternion(qr);qp.premultiply(qr.invert());q.setFromEuler(eu.set(x,y,0));qi.copy(qp).invert();b.quaternion.premultiply(qi.multiply(q).multiply(qp))};
  const morphe=(n,v)=>{for(const e of morphes){const i=e.morphTargetDictionary[n];if(i!=null)e.morphTargetInfluences[i]=v}};
@@ -108,7 +113,67 @@ function matiereMailles(){if(prets.has("mailles"))return prets.get("mailles");co
 /* Un héros de la table : l'allure choisie donne le visage, le corps et la coiffe */
 const ALLURES={cheveux:["robe","femme"],capuche:["capuche","rodeur"],chapeau:["gilet","barbu"],casque:["tunique","soldat"],couronne:["tunique","roi"],crete:["gilet","chauve"],lunettes:["tunique","ancien"]};
 const terne=(c,k,v)=>{const x=new T.Color(c),h={};x.getHSL(h);x.setHSL(h.h,h.s*k,h.l*v);return"#"+x.getHexString()};
-function heros(j,PEAUX,o={}){const[corps,tete]=ALLURES[j.tete]||ALLURES.cheveux,g=humain({corps,tete,haut:terne(j.couleur,.72,.8),cape:terne(j.couleur,.6,.42),peau:j.peau?PEAUX[j.peau]:null,phase:(j.couleur.charCodeAt(2)*3)%20,...o});const c=COIFFES[j.tete]?.(terne(j.couleur,j.tete==="crete"?1:.5,j.tete==="crete"?.9:.35));if(c)g.userData.pose.add(c);return g}
+function heros(j,PEAUX,o={}){if(j.app&&dans("bases",j.app.base))return aLaCarte(j,PEAUX,o);const[corps,tete]=ALLURES[j.tete]||ALLURES.cheveux,g=humain({corps,tete,haut:terne(j.couleur,.72,.8),cape:terne(j.couleur,.6,.42),peau:j.peau?PEAUX[j.peau]:null,phase:(j.couleur.charCodeAt(2)*3)%20,...o});const c=COIFFES[j.tete]?.(terne(j.couleur,j.tete==="crete"?1:.5,j.tete==="crete"?.9:.35));if(c)g.userData.pose.add(c);return g}
+/* ---------- Personnages à la carte : une tête, des cheveux, une barbe, une tenue et des calques de peau, modelés avec Blender ----------
+   Consignes des fichiers : source/PERSONNAGES.md. L'apparence est un objet plat, par exemple
+   {base:"h",peau:"#e8b996",yeux:"#4a7a9a",cheveux:"court",teinte:"#3a2618",barbe:"",sourcils:"epais",cicatrice:"oeil",tenue:"aventurier",f_menton:30} */
+const P=B+"perso/",fichiers=new Map,images=new Map;let CAT={bases:[],cheveux:[],barbes:[],calques:[],tenues:[],accessoires:[]};
+const piece3D=n=>{if(!fichiers.has(n))fichiers.set(n,L.loadAsync(P+n+".glb").then(x=>x.scene).catch(e=>{fichiers.delete(n);throw e}));return fichiers.get(n)};
+// une seule image de mèches pour toutes les coiffures ; et les deux faces d'une mèche prennent la même lumière
+let mechesP=null;const meches=()=>mechesP??=TL.loadAsync(P+"meches.webp").then(t=>{t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t});
+const droit=s=>{s.fragmentShader=s.fragmentShader.replace("#include <normal_fragment_begin>",T.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0","1.0"))};
+const calque=n=>{if(!images.has(n))images.set(n,TL.loadAsync(P+"calques/"+n+".webp").then(t=>t.image).catch(e=>{images.delete(n);throw e}));return images.get(n)};
+// ce qui est peint à même le crâne ou le menton, sous les mèches
+const CRANE={rase:"rase",court:"court",ondule:"court","mi-long":"tire",long:"tire",queue:"tire",chignon:"tire",tresses:"tire","tresse-longue":"tire",boucle:"boucle",crete:"rase",degarni:"degarni",gris:"gris"},POILS={courte:"courte",moustache:"moustache",bouc:"bouc",longue:"pleine",tressee:"pleine",pleine:"pleine",fournie:"pleine"};
+const COUVRE=/^(capuche|chapeau|casque|bandana)$/,EXPR=/^AA_VI_1[013]|^AK_(01|02|09|10|44|45)_/;
+const TENUES0={tunique:"tunique",gilet:"gilet",cape:"capuche",robe:"robe"},COIFFES0=/^(chapeau|casque|couronne|lunettes)$/;
+const dans=(l,n)=>!!n&&CAT[l].includes(n);
+// applique les réglages du visage à une copie des sommets, et ne garde que les expressions dont l'animation se sert
+const lire=(a,i,k)=>k?k===1?a.getY(i):a.getZ(i):a.getX(i);
+function former(geo,dico,app){const g=geo.clone(),noms=Object.keys(dico||{}),p0=geo.attributes.position,n0=geo.attributes.normal,mp=geo.morphAttributes.position,mn=geo.morphAttributes.normal;if(!mp)return[g,null];
+ const regl=noms.filter(n=>n.startsWith("V_")).map(n=>[dico[n],(Number(app["f_"+n.slice(2)])||0)/100]).filter(x=>x[1]);
+ if(regl.length){const p=new Float32Array(p0.count*3),n=n0&&new Float32Array(p0.count*3);for(let i=0;i<p0.count;i++)for(let k=0;k<3;k++){let v=lire(p0,i,k),w=n?lire(n0,i,k):0;for(const[m,q]of regl){v+=lire(mp[m],i,k)*q;if(n&&mn)w+=lire(mn[m],i,k)*q}p[i*3+k]=v;if(n)n[i*3+k]=w}g.setAttribute("position",new T.BufferAttribute(p,3));if(n){g.setAttribute("normal",new T.BufferAttribute(n,3));g.normalizeNormals()}}
+ const garde=noms.filter(n=>EXPR.test(n));g.morphAttributes={position:garde.map(n=>mp[dico[n]])};return[g,Object.fromEntries(garde.map((n,i)=>[n,i]))]}
+// la peau : couleur choisie, puis les calques, sur une seule image
+const peaux=new Map;
+async function peindre(img,app){const f=app.base==="f"?"-f":"-h",nom=n=>dans("calques",n+f)?n+f:dans("calques",n)?n:null;
+ app={...app,crane:"crane-"+(CRANE[app.cheveux]||""),poils:"barbe-"+(POILS[app.barbe]||"")};const C=[["crane",app.teinte],["poils",app.teinte],["marque",1],["marque2",1],["cicatrice",1],["cicatrice2",1],["ombre",app.teinte,.75],["peinture",app.cpeinture],["maquillage",app.cmaquillage],["levres",app.clevres,.7],["sourcils",app.csourcils||app.teinte]].map(([k,c,al])=>[nom(app[k]),c,al||1]).filter(x=>x[0]);
+ const cle=[img.src||img.currentSrc||app.base,app.peau,app.yeux,...C.flat()].join("|");if(peaux.has(cle)){const t=peaux.get(cle);peaux.delete(cle);peaux.set(cle,t);return t}
+ const ims=await Promise.all(C.map(x=>calque(x[0]))),W=img.width,H=img.height,c=document.createElement("canvas"),x=c.getContext("2d");c.width=W;c.height=H;x.drawImage(img,0,0);
+ x.globalCompositeOperation="multiply";x.fillStyle=facteur(img,app.peau);
+ // la peau seulement : l'intérieur de la bouche et les yeux partagent la même image, en bas à gauche
+ x.beginPath();x.rect(0,0,W,H);[[0,.59],[.145,.59],[.145,.70],[.23,.765],[.23,.83],[.37,.83],[.37,1],[0,1]].forEach(([u,v],i)=>i?x.lineTo(u*W,v*H):x.moveTo(u*W,v*H));x.closePath();x.fill("evenodd");
+ x.fillStyle=app.yeux||"#5a3d24";x.beginPath();x.arc(.2632*W,.9307*H,.0176*W,0,7);x.fill();x.globalCompositeOperation="source-over";
+ const k=document.createElement("canvas"),y=k.getContext("2d");k.width=W;k.height=H;
+ C.forEach(([,col,al],i)=>{y.globalCompositeOperation="copy";y.drawImage(ims[i],0,0,W,H);if(typeof col==="string"){y.globalCompositeOperation="multiply";y.fillStyle=col;y.fillRect(0,0,W,H);y.globalCompositeOperation="destination-in";y.drawImage(ims[i],0,0,W,H)}x.globalAlpha=al;x.drawImage(k,0,0)});
+ const t=new T.CanvasTexture(c);t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;peaux.set(cle,t);if(peaux.size>14){const[a,b]=peaux.entries().next().value;peaux.delete(a);b.dispose()}return t}
+// couleur moyenne d'une peau, pour viser la teinte choisie quelle que soit la texture de départ
+const moyennes=new WeakMap;
+function moyenne(img){if(moyennes.has(img))return moyennes.get(img);const c=document.createElement("canvas"),x=c.getContext("2d",{willReadFrequently:true});c.width=c.height=48;x.drawImage(img,0,0,48,48);const d=x.getImageData(0,0,48,48).data,v=[0,1,2].map(k=>{const l=[];for(let i=0;i<d.length;i+=4)if(d[i+3]>200&&d[i]>70)l.push(d[i+k]);l.sort((a,b)=>a-b);return l.length?l[l.length*.6|0]:200});moyennes.set(img,v);return v}
+const hexa=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),facteur=(img,peau)=>{const m=moyenne(img),p=hexa(peau||"#e8b996");return"rgb("+p.map((v,k)=>Math.min(255,Math.round(v/m[k]*255))).join()+")"};
+async function monter(j,app,g,u,o){const fem=app.base==="f",x=fem?"f":"h",modele=gens["corps-"+(fem?"robe":"tunique")],s=GLTF3.clone(modele),mx=new T.AnimationMixer(s),os={},morphes=[],retirer=[];
+ s.updateMatrixWorld(true);s.traverse(b=>{if(b.isBone||/^Bip01/.test(b.name)){os[b.name]=b;b.userData.repos=b.matrixWorld.clone()}else if(b.isMesh)retirer.push(b)});retirer.forEach(e=>e.parent.remove(e));
+ const inv=n=>os[n].userData.repos.clone().invert(),c1=terne(j.couleur,.8,.85),c2=app.c2||terne(j.couleur,.5,.42),chev=app.teinte||"#3a2618",jobs=[];
+ const poser=async(fichier,filtre)=>{const sc=await piece3D(fichier);sc.updateMatrixWorld(true);const l=[];sc.traverse(e=>{if(e.isMesh)l.push(e)});
+  for(const e of l){let v=null;for(let q=e;q;q=q.parent){const m=/^([hf])(-haut)?[._]?\d*$/.exec(q.name);if(m){v=m;break}}if(v&&v[1]!==x&&l.some(k=>{for(let q=k;q;q=q.parent)if(q.name[0]===x&&/^[hf](-haut)?[._]?\d*$/.test(q.name))return true}))continue;if(v?.[2]&&COUVRE.test(app.coiffe||""))continue;if(filtre&&!filtre(e))continue;
+   const M=e.material.clone(),n=e.material.name.replace(/[._]\d+$/,"");M.metalness=n==="metal"?M.metalness:0;let[geo,dico]=former(e.geometry,e.morphTargetDictionary,app);
+   if(n==="peau"){const tete=fichier.startsWith("base");if(M.map)if(tete){M.map=await peindre(e.material.map.image,app);M.color.set("#fff")}else M.color.setStyle(facteur(e.material.map.image,app.peau));else M.color.set(app.peau||"#e8b996")}
+   else if(n==="iris")M.color.set(app.yeux||"#5a3d24");else if(n==="cheveux"){M.color.set(chev);M.map=await meches();M.roughness=.62;M.onBeforeCompile=droit}else if(n==="tissu1")M.color.set(c1);else if(n==="tissu2")M.color.set(c2);
+   if(n==="cheveux"||n==="cils"||M.transparent&&n!=="oeil"){M.transparent=false;M.alphaTest=n==="cils"?.3:.4;M.side=T.DoubleSide;M.alphaToCoverage=false}
+   let m;if(e.isSkinnedMesh){m=new T.SkinnedMesh(geo,M);const b=e.skeleton.bones.map(b=>os[b.name]?b.name:"Bip01_Head");m.bind(new T.Skeleton(b.map(k=>os[k]),b.map(inv)),new T.Matrix4);s.add(m)}
+   else{m=new T.Mesh(geo,M);m.applyMatrix4(inv("Bip01_Head").multiply(e.matrixWorld));os.Bip01_Head.add(m)}
+   if(dico){m.morphTargetDictionary=dico;m.morphTargetInfluences=Object.keys(dico).map(()=>0);morphes.push(m)}
+   m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.userData.perso=true}};
+ jobs.push(poser("base-"+x));const relief=(c,n)=>dans(c,n)&&!dans("peints",n);if(relief("cheveux",app.cheveux))jobs.push(poser("cheveux/"+app.cheveux));if(!fem&&relief("barbes",app.barbe))jobs.push(poser("barbes/"+app.barbe));
+ for(const k of["coiffe","accessoire"])if(dans("accessoires",app[k]))jobs.push(poser("accessoires/"+app[k]));
+ const tenue=dans("tenues",app.tenue+"-"+x)?app.tenue+"-"+x:null;if(tenue)jobs.push(poser("tenues/"+tenue));
+ else{ // tenues d'origine, en attendant ou en plus de celles de Blender
+  const src=gens["corps-"+(fem?"robe":TENUES0[app.tenue]&&app.tenue!=="robe"?TENUES0[app.tenue]:"tunique")];src.updateMatrixWorld(true);src.traverse(e=>{if(!e.isSkinnedMesh)return;const n=e.material.userData.zone||e.material.name,t=e.material.userData.ton,M=e.material.clone();M.metalness=0;if(n==="peau"){if(t)M.color.copy(rapport(hexa(app.peau||"#e8b996"),t))}else{M.color.set(n==="bas"?c2:n==="bottes"?"#4a2f1d":c1);M.color.multiplyScalar(1.3);M.roughness=n==="bottes"?.6:.95;M.roughnessMap=null}
+   const m=new T.SkinnedMesh(e.geometry.clone(),M);m.bind(new T.Skeleton(e.skeleton.bones.map(b=>os[b.name]||os.Bip01_Spine),e.skeleton.boneInverses),e.bindMatrix);m.castShadow=m.receiveShadow=true;m.frustumCulled=false;s.add(m)})}
+ await Promise.all(jobs);g.add(s);const r=animer({s,g,os,a:anims[fem?"female":"male"],mx,morphes,o:{phase:(j.couleur.charCodeAt(2)*3)%20,...o},u});
+ if(!dans("accessoires",app.coiffe)&&COIFFES0.test(app.coiffe||"")){const c=COIFFES[app.coiffe](terne(j.couleur,.5,.35));u.pose.add(c)}return r}
+function aLaCarte(j,PEAUX,o){const g=new T.Group,u=reperes();g.userData=u;let vrai=null;u.maj=()=>{};
+ u.pret=monter(j,j.app,g,u,o).catch(e=>{console.warn("Personnage incomplet",e);g.clear();const k=heros({...j,app:null},PEAUX,o);g.add(k);const v=k.userData;u.maj=(dt,t,e)=>{for(const n of["corps","tete","bouche"]){v[n].rotation.copy(u[n].rotation);v[n].scale.copy(u[n].scale)}v.maj(dt,t,e)};u.os=v.os;u.pose=v.pose});return g}
 /* Le maître du jeu, modelé avec Blender : corps, tete, bras_g et bras_d sont des morceaux rigides, la bouche est une clé de forme.
    scene.js tourne des repères vides ; maj() en reporte une version plus retenue sur le modèle, dont les mains reposent sur la table. */
 function maitreJeu(){const g=objet("maitre"),n=k=>g.getObjectByName(k),vide=()=>new T.Object3D,c=n("corps"),t=n("tete"),B=[n("bras_d"),n("bras_g")],y0=t.position.y,m0=[];
@@ -119,5 +184,5 @@ function maitreJeu(){const g=objet("maitre"),n=k=>g.getObjectByName(k),vide=()=>
   c.rotation.x=Math.sin(tps*.9)*.006+ge*.012;t.position.y=y0+Math.sin(tps*.9)*.0025;t.rotation.set(u.tete.rotation.x*.45+p*Math.sin(tps*1.7)*.03,u.tete.rotation.y*.7,p*Math.sin(tps*1.1)*.03);
   B.forEach((b,i)=>{const s=i?1:-1;b.rotation.x=-ge*(.16+.07*Math.sin(tps*2.4+i*2))-p*Math.max(0,Math.sin(tps*.8+i*2.4))*.2;b.rotation.y=s*(ge*.05*Math.sin(tps*1.9+i)+p*.05*Math.sin(tps*1.2+i))})};
  u.maj(0,0);g.userData=u;return g}
-window.JDR_REEL={maitreJeu,actif:false,heros,COIFFES,metal,E,charger,matiere,objet,humain,mats};
+window.JDR_REEL={maitreJeu,actif:false,heros,COIFFES,metal,E,charger,matiere,objet,humain,mats,get catalogue(){return CAT},TENUES0:Object.keys(TENUES0)};
 }

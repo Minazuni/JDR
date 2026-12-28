@@ -31,6 +31,8 @@ function appliquer(op,p,d){ // chez le meneur seulement
  garder();if(!secret(p))diffuser({t:"doc",p,d:docs.get(p)??null});prevenir();return null}
 /* Ce qu'un joueur a le droit d'écrire : sa fiche et ses réponses, rien d'autre */
 const T=(v,n)=>typeof v==="string"?v.slice(0,n):"",N=(v,a,b)=>Math.max(a,Math.min(b,Math.round(Number(v)||0)));
+// l'apparence choisie : des noms courts, des couleurs et des réglages de -100 à 100, rien d'autre
+function apparence(a){if(!a||typeof a!=="object"||!/^[hf]$/.test(a.base))return null;const r={};for(const[k,v]of Object.entries(a).slice(0,48))if(/^[a-z_0-9]{1,18}$/.test(k)){if(typeof v==="number"&&Number.isFinite(v))r[k]=Math.max(-100,Math.min(100,Math.round(v)));else if(typeof v==="string"&&/^(#[0-9a-f]{6}|[a-z0-9-]{0,24})$/.test(v))r[k]=v}return r}
 function permis(id,op,p,d){
  const m=/^campagnes\/([\w-]{1,60})\/(joueurs|reponses)\/([\w-]{1,20})$/.exec(p);if(!m||!docs.has("campagnes/"+m[1]))return null;
  const camp=docs.get("campagnes/"+m[1]),avant=docs.get(p);
@@ -40,7 +42,7 @@ function permis(id,op,p,d){
   if([...docs].some(([q,x])=>q!==p&&q.startsWith(`campagnes/${m[1]}/joueurs/`)&&x.who===id))return null;
   let reste=6;const traits={};for(const t of["Force","Agilité","Esprit","Présence"]){traits[t]=Math.min(reste,N(d.traits?.[t],0,3));reste-=traits[t]}
   const nom=T(d.nom,40).trim();if(!nom)return null;
-  return{who:id,nom,role:T(d.role,60),histoire:T(d.histoire,800),objets:(Array.isArray(d.objets)?d.objets:[]).slice(0,5).map(o=>T(o,60)).filter(Boolean),traits,couleur:T(d.couleur,9),signe:T(d.signe,12),tete:T(d.tete,12),peau:N(d.peau,0,6)}}
+  return{who:id,nom,role:T(d.role,60),histoire:T(d.histoire,800),objets:(Array.isArray(d.objets)?d.objets:[]).slice(0,5).map(o=>T(o,60)).filter(Boolean),traits,couleur:T(d.couleur,9),signe:T(d.signe,12),tete:T(d.tete,12),peau:N(d.peau,0,6),...(apparence(d.app)&&{app:apparence(d.app)})}}
  if(op!=="set"||!d||typeof d!=="object")return null;
  const r=/^(\d+)-(s[0-7])$/.exec(m[3]),j=r&&docs.get(`campagnes/${m[1]}/joueurs/${r[2]}`);
  if(!j||j.who!==id||Number(r[1])!==camp.tour||(camp.ecrit&&Date.now()-camp.ecrit.t<3e5))return null;
