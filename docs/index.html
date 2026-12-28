@@ -13,7 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--sol);color:var(--clair);font:17px/1.5 "Alegreya Sans","Segoe UI",sans-serif;overflow-x:clip}
-#app{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1.1fr) minmax(0,1fr)}
+#app{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) clamp(260px,calc(47.6%*var(--k,1)),78%)}
 claude-header{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:6px 16px;background:var(--sol2);--claude-color:var(--clair);--claude-background:transparent}
 h1,h2,h3{font-family:Grenze,Georgia,serif;font-weight:700;line-height:1.05;margin:0}
 h1{font-size:24px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -62,9 +62,10 @@ details{margin-bottom:14px}summary{cursor:pointer;font-weight:700;padding:8px 0}
 #lieu{position:absolute;left:16px;bottom:14px;max-width:36%;pointer-events:none;text-shadow:0 1px 6px #000}#lieu h2{font-size:clamp(22px,2.6vw,34px)}
 #outils{position:absolute;right:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#outils button{background:#1a0f08d9;color:var(--clair);font-weight:500;padding-inline:12px}#outils button[aria-pressed=true]{background:var(--clair);color:var(--encre)}
 #portrait{width:100%;height:210px;display:block;border-radius:10px;background:#3b2616;margin-bottom:14px}
-#app.large{grid-template-columns:1fr}#app.large #cote{position:absolute;z-index:2;left:50%;transform:translateX(-50%);bottom:14px;width:min(820px,calc(100vw - 28px));max-height:50%;border-radius:12px;overflow:hidden}#app.large textarea{min-height:52px;height:52px}#app.large #lieu{display:none}#app.large .place.moi{display:none}#app.large #annonce{bottom:49%}
+#app.large{grid-template-columns:1fr}#app.large #cote{position:absolute;z-index:2;left:50%;transform:translateX(-50%);bottom:14px;width:min(calc(820px*var(--k,1)/var(--z,1)),calc((100vw - 28px)/var(--z,1)));max-height:min(calc(50%*var(--k,1)),86%);border-radius:12px;overflow:hidden}#app.large textarea{min-height:52px;height:52px}#app.large #lieu{display:none}#app.large .place.moi{display:none}#app.large #annonce{bottom:min(calc(49%*var(--k,1)),70%)}
 /* le recit */
-#cote{background:var(--papier);color:var(--encre);display:flex;flex-direction:column}
+#taille{margin-left:auto;display:flex;align-items:center;font-size:15px;color:var(--doux)}#onglets #taille button{margin:0;border:0;padding:0;width:40px;font-size:22px;color:var(--encre)}#onglets #taille #tPct{width:auto;min-width:58px;font-size:15px;font-weight:500;color:var(--doux)}
+#cote{zoom:var(--z,1);background:var(--papier);color:var(--encre);display:flex;flex-direction:column}
 #onglets{display:flex;gap:4px;padding:8px 20px 0;border-bottom:1px solid var(--trait)}
 #onglets button{background:none;border-radius:0;border-bottom:4px solid #0000;color:var(--doux);padding-inline:6px;margin-right:12px}
 #onglets button[aria-selected=true]{border-color:var(--feu);color:var(--encre)}
@@ -96,7 +97,7 @@ dialog h2{margin-bottom:16px}
 ul{padding-left:1.2em;margin:.3em 0 1.2em}
 @media(max-width:860px){
 #app:not(.d3){height:auto;min-height:100%;display:flex;flex-direction:column}
-#app.d3{grid-template:auto 33% minmax(0,1fr)/minmax(0,1fr)}.d3 #bas{max-height:62%;overflow-y:auto}.idees{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.idees button{flex:none}#astuce{top:auto;bottom:62px;font-size:15px}#app.d3.al{grid-template-rows:auto auto 36% minmax(0,1fr)}
+#app.d3{grid-template:auto clamp(110px,calc(100% - 67%*var(--k,1)),62%) minmax(0,1fr)/minmax(0,1fr)}.d3 #bas{max-height:62%;overflow-y:auto}.idees{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.idees button{flex:none}#astuce{top:auto;bottom:62px;font-size:15px}#app.d3.al{grid-template-rows:auto auto 36% minmax(0,1fr)}
 #app.d3.large,#app.d3.large.al{grid-template-rows:auto minmax(0,1fr)}.d3 textarea{min-height:52px}.d3 .place{font-size:14px;padding:2px 7px 3px;max-width:104px}#outils{left:8px;right:auto;top:auto;bottom:8px}#vocal{left:8px;top:8px;bottom:auto}#vocal button{font-size:15px;padding-inline:9px}#oGrand,#lieu{display:none}#outils button{font-size:15px;padding-inline:9px}#annonce{bottom:8px;padding:6px 16px}#annonce h2{font-size:24px}
 #app:not(.d3) #scene{height:min(112vw,480px);flex:none}#plateau{inset:21% 20%}
 #mj svg{width:92px}.place{width:86px;font-size:15px}.place svg{width:48px;height:48px}.place i{margin-inline:10px}
@@ -111,7 +112,7 @@ h1{font-size:20px}claude-header{padding-inline:10px;gap:2px}}
 <claude-header><h1 id="titre">La table</h1><button class="nu" id="bAide">Aide</button><button class="nu" id="bMenu">Menu</button></claude-header>
 <div id="alerte" role="alert" hidden><span></span><button class="nu">Fermer</button></div>
 <section id="scene" aria-label="La table"><div id="plateau"></div><div id="mj"></div><div id="places"></div><div id="lieu"></div><div id="outils" hidden><button id="oVue" title="Changer de point de vue">Vue</button><button id="oGrand" aria-pressed="false">Grand écran</button></div><div id="astuce" hidden></div><div id="annonce" role="status" hidden></div></section>
-<section id="cote"><div id="onglets" role="tablist"><button role="tab" data-v="recit" aria-selected="true">Récit</button><button role="tab" data-v="journal" aria-selected="false">Journal</button></div><div id="vue"><p class="info">On prépare la table…</p></div><div id="bas"></div></section>
+<section id="cote"><div id="onglets" role="tablist"><button role="tab" data-v="recit" aria-selected="true">Récit</button><button role="tab" data-v="journal" aria-selected="false">Journal</button><span id="taille" role="group" aria-label="Taille du panneau"><button id="tMoins" title="Réduire le panneau" aria-label="Réduire le panneau">−</button><button id="tPct" title="Revenir à 100 %">100 %</button><button id="tPlus" title="Agrandir le panneau" aria-label="Agrandir le panneau">+</button></span></div><div id="vue"><p class="info">On prépare la table…</p></div><div id="bas"></div></section>
 </div>
 <dialog id="dlg"></dialog>
 <script src="peerjs.min.js"></script>
@@ -564,7 +565,11 @@ $("#bAide").onclick=()=>{const p=(t,...x)=>[h("h3",{style:"margin:14px 0 4px"},t
  p("La table","Clique sur la table : ta tête suit alors ta souris, sans maintenir le clic. Clique encore, appuie sur Échap ou commence à écrire pour récupérer la souris. Sur téléphone, fais glisser l'image. Le bouton « Vue » change de point de vue. Clique sur un nom pour voir la fiche d'un héros.",WEB?"« Rejoindre le vocal » sert à vous parler. Ce que vous dites reste entre vous : seul ce qui est écrit compte dans l'histoire.":"Seul ce qui est écrit ici compte dans l'histoire."),
  p("Si la partie s'arrête",WEB?"La page du meneur doit rester ouverte pendant que vous jouez. Tout est enregistré chez lui : vous pourrez reprendre plus tard.":"La page du meneur doit rester ouverte. Le maître du jeu utilise son compte Claude, les autres ne dépensent rien."),
  h("button",{class:"go",onclick:fermer},"J'ai compris"))};
-$("#onglets").onclick=e=>{const v=e.target.dataset.v;if(!v)return;vue=v;document.querySelectorAll("#onglets button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.v===v)));rVue();$("#vue").scrollTop=v==="recit"?1e6:0};
+/* Taille du panneau du récit : propre à chaque joueur, gardée d'une partie à l'autre */
+{let k=100;try{k=Number(localStorage.getItem("jdr:panneau"))||100}catch{}
+ const poser=v=>{k=Math.max(50,Math.min(160,v));const st=$("#app").style;st.setProperty("--k",k/100);st.setProperty("--z",Math.max(.82,Math.min(1.25,k/100)));$("#tPct").textContent=k+" %";$("#tMoins").disabled=k<=50;$("#tPlus").disabled=k>=160;try{localStorage.setItem("jdr:panneau",k)}catch{}};
+ $("#tMoins").onclick=()=>poser(k-10);$("#tPlus").onclick=()=>poser(k+10);$("#tPct").onclick=()=>poser(100);poser(k)}
+$("#onglets").onclick=e=>{const v=e.target.dataset.v;if(!v)return;vue=v;document.querySelectorAll("#onglets [data-v]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.v===v)));rVue();$("#vue").scrollTop=v==="recit"?1e6:0};
 /* ---------- Données ---------- */
 const perdu=()=>alerte("La connexion à la table est perdue. Recharge la page.");
 function suivre(id){
