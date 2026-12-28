@@ -5,7 +5,7 @@
 const T=window.THREE,PI=Math.PI,E=3.1,B=(window.JDR_RACINE||"")+"reel/"; // E : unités de la scène par mètre
 const L=new GLTF3.GLTFLoader().setMeshoptDecoder(GLTF3.MeshoptDecoder),TL=new T.TextureLoader;
 const obj={},gens={},mats={},anims={};
-const OBJ="trone chaise tabouret tableronde bougeoirs bougeoir tonneau seau caisse coffre chope tabouret-haut lustre marmite assiette bol porte epee bouclier dague marteau poires pot panier lanterne etagere fort hache rocher armoire banc maitre".split(" ");
+const OBJ="trone chaise tabouret tableronde bougeoirs bougeoir tonneau seau caisse coffre chope tabouret-haut lustre marmite assiette bol porte epee bouclier dague marteau poires pot panier lanterne etagere fort hache rocher armoire banc maitre table".split(" ");
 const MAT="pierre dalle crepi poutre chene meuble laine cuir toit ardoise herbe foret roche neige sable velours plafond".split(" ");
 const CORPS="tunique gilet capuche robe".split(" "),TETES="femme dame rodeur barbu soldat roi chauve ancien aubergiste jeune".split(" ");
 
