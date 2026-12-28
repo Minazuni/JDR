@@ -17,6 +17,7 @@ Le maître du jeu (objets/maitre.glb) est modelé avec Blender pour ce jeu ; son
 
 2. Objets et matières (objets/, matieres/)
 Poly Haven (https://polyhaven.com), licence CC0 1.0, domaine public. Fichiers allégés.
+Chaise, tabourets, lustre, lanterne, tonneau et chope sont modelés avec Blender pour ce jeu.
 
 3. gltf.min.js
 GLTFLoader et SkeletonUtils de three.js, licence MIT, texte dans ../LICENCE-three.txt.
