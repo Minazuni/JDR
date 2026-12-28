@@ -11,10 +11,11 @@ const CORPS="tunique gilet capuche robe".split(" "),TETES="femme dame rodeur bar
 
 /* ---------- Chargement ---------- */
 async function charger(avance){
- const lots=[...OBJ.map(n=>async()=>{const s=(await L.loadAsync(B+"objets/"+n+".glb")).scene;s.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;const t=o.material;for(const k of["map","normalMap","roughnessMap"])if(t[k])t[k].anisotropy=4}});obj[n]=s}),
+ const lots=[...OBJ.map(n=>async()=>{const s=(await L.loadAsync(B+"objets/"+n+".glb")).scene;s.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;const t=o.material;for(const k of["map","normalMap","roughnessMap"])if(t[k])t[k].anisotropy=4;if(n==="tabouret")t.color.set("#a87c52");if(n==="lanterne"&&/glass|verre/i.test(t.name+o.name)){t.emissive.set("#ff8a2c");t.emissiveIntensity=1.5;t.color.set("#3a1c08");t.map=null;t.transparent=false;t.opacity=1}}});obj[n]=s}),
   ...CORPS.map(n=>async()=>{gens["corps-"+n]=(await L.loadAsync(B+"gens/corps-"+n+".glb")).scene}),...TETES.map(n=>async()=>{gens["tete-"+n]=(await L.loadAsync(B+"gens/tete-"+n+".glb")).scene}),
   ...["male","female"].map(n=>async()=>{const a=(await L.loadAsync(B+"gens/anims-"+n+".glb")).animations;anims[n]=Object.fromEntries(a.map(c=>[c.name,c]))}),
   ...MAT.map(n=>async()=>{const t=await Promise.all(["","-n","-r"].map(s=>TL.loadAsync(B+"matieres/"+n+s+".webp")));t.forEach(x=>{x.wrapS=x.wrapT=T.RepeatWrapping;x.anisotropy=8});t[0].colorSpace=T.SRGBColorSpace;mats[n]=t})];
+ lots.push(async()=>{JDR_REEL.lion=(await TL.loadAsync(B+"matieres/lion.webp")).image});
  let fait=0,i=0;const total=lots.length;
  await Promise.all(Array.from({length:6},async()=>{while(i<total){await lots[i++]();avance?.(++fait/total)}}));JDR_REEL.actif=true;
 }
