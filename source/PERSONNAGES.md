@@ -1,6 +1,6 @@
 # Personnages à personnaliser : consignes pour Blender
 
-Niveau visé : celui de `maitre.glb`. Kylian veut un vrai créateur de personnage : visage, yeux, bouche, cicatrices, cheveux, barbe, tenue.
+Niveau visé : celui de `maitre.glb`. Il faut un vrai créateur de personnage : visage, yeux, bouche, cicatrices, cheveux, barbe, tenue.
 Le jeu fait le menu, les couleurs, le mélange des pièces et l'animation. Blender fait les formes et les textures.
 
 ## 1. Règle qui commande tout le reste
@@ -98,7 +98,7 @@ Coiffes : `capuche`, `chapeau`, `casque`, `couronne`, `bandana`, `diademe`. Acce
 
 ## 8. Budget
 
-Jusqu'à 8 joueurs à l'écran, et la carte graphique de Kylian (6 Go) fait aussi tourner l'IA. Un perso complet doit rester **sous 25 000 triangles**. Fusionner les morceaux d'un même matériau.
+Jusqu'à 8 joueurs à l'écran, et la carte graphique du meneur (6 Go) fait aussi tourner l'IA. Un perso complet doit rester **sous 25 000 triangles**. Fusionner les morceaux d'un même matériau.
 
 ## 9. Ordre de livraison
 
