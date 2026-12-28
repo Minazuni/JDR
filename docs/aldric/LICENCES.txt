@@ -1,0 +1,10 @@
+Aldric, la voix du maître du jeu. Voix de synthèse : ce n'est pas une personne qui parle.
+
+cerveau-*.bin, decodeur.onnx, mots.model, aldric.bin : Pocket TTS de Kyutai, modèle « french_24l », licence CC BY 4.0
+  https://huggingface.co/kyutai/pocket-tts , version ONNX : https://huggingface.co/vlapky/pocket-tts-onnx
+  Modifications : graphe réécrit avec une boucle, poids réduits à 8 bits (cerveau) et 16 bits (décodeur), fichier coupé en quatre.
+aldric.bin : empreinte calculée à partir d'un extrait du corpus CML-TTS (voix française 1406), licence CC BY 4.0
+  https://openslr.org/146/ , extrait fourni par https://huggingface.co/kyutai/tts-voices
+mots.js : découpage en mots de pocket-tts-js, licence MIT, Copyright (c) 2026 vlapky, https://github.com/vlapky/pocket-tts-js
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

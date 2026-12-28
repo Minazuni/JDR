@@ -3,6 +3,10 @@
 // L'IA est gratuite : un modèle installé sur le PC du meneur (Ollama), ou son propre Claude par copier-coller. Aucune clé nulle part.
 {
 window.JDR_WEB=true;window.JDR_VOIX="voix/voix.js";
+let avantLiaison=Promise.resolve(); // on ne se relie pas à la table juste avant de recharger
+// isoler.js donne plusieurs cœurs à la voix d'Aldric : la page se recharge une fois, tout au début. Sans lui, tout marche, en plus lent.
+if(navigator.serviceWorker&&!crossOriginIsolated&&isSecureContext&&!matchMedia("(pointer:coarse)").matches){const debut=performance.now(),cle="jdr-isole";let vu=0,partir;try{vu=Number(sessionStorage.getItem(cle))||0}catch{}
+ if(Date.now()-vu>15000){avantLiaison=new Promise(ok=>{partir=ok;setTimeout(ok,4200)});navigator.serviceWorker.register("isoler.js").then(()=>navigator.serviceWorker.ready).then(()=>{if(performance.now()-debut<4000){try{sessionStorage.setItem(cle,String(Date.now()))}catch{return}location.reload()}else partir()}).catch(()=>partir())}}
 const lire=k=>{try{return localStorage.getItem("jdrweb:"+k)}catch{return null}},ecrire=(k,v)=>{try{v==null?localStorage.removeItem("jdrweb:"+k):localStorage.setItem("jdrweb:"+k,v);return true}catch{return false}};
 const hasard=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>"abcdefghjkmnpqrstuvwxyz23456789"[x%31]).join("");
 const invite=/^#table=([a-z0-9]{12})$/.exec(location.hash)?.[1];
@@ -75,7 +79,7 @@ function ouvrir(){
  peer.on("disconnected",()=>{if(!peer.destroyed)setTimeout(()=>{try{if(peer.disconnected&&!peer.destroyed)peer.reconnect()}catch{}},3000)});
  peer.on("error",e=>{
   if(e.type==="unavailable-id")return etat("Déjà ouverte dans un autre onglet",true);
-  if(e.type==="peer-unavailable")return perdu("En attente du meneur");
+  if(e.type==="peer-unavailable")return hote?undefined:perdu("En attente du meneur");
   etat("Connexion en cours…",true);if(peer.destroyed)setTimeout(ouvrir,Math.min(30000,2000*2**essai++))})}
 
 /* ---------- Présence : têtes qui tournent et chat vocal ----------
@@ -257,5 +261,5 @@ barre.querySelector("h1").after(el("span",{id:"liaison",role:"status"},"Connexio
 if(hote)barre.querySelector("#liaison").after(el("button",{id:"ia-etat",type:"button",title:"Réglages IA",onclick:()=>reglages()},"Recherche de l'IA…"));
 if(hote){window.JDR_INVITER=inviter;barre.querySelector("#bAide").before(bouton("Inviter",inviter))}
 window.JDR_MENU=hote?[["Réglages de l'IA","Choisir le modèle, ou comprendre une panne.",reglages],["Sauvegarde","Télécharger une copie de la partie, ou en reprendre une.",sauvegarde]]:[["Ma propre table","Quitter cette partie et ouvrir la tienne.",()=>{location.hash=""}]];
-barreVocale();ouvrir();preparer();
+barreVocale();avantLiaison.then(ouvrir);preparer();
 }

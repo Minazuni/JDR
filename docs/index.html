@@ -379,28 +379,53 @@ function autoMJ(){ // une seule tentative par tour, quand tout le monde a répon
 /* ---------- Affichage ---------- */
 /* ---------- Voix du maître du jeu : celle du navigateur, réglée par chaque joueur ---------- */
 const synth=window.speechSynthesis;
-const voixReg=()=>{let v={};try{v=JSON.parse(ls.get("voix")||"{}")||{}}catch{}return{actif:v.actif!==false,nom:v.nom||"",vitesse:Math.max(.6,Math.min(1.6,Number(v.vitesse)||1)),volume:Math.max(0,Math.min(1,v.volume??1))}};
+const voixReg=()=>{let v={};try{v=JSON.parse(ls.get("voix")||"{}")||{}}catch{}return{actif:v.actif!==false,nom:v.nom==="mj:1"&&!v.v2?"":v.nom||"",vitesse:Math.max(.6,Math.min(1.6,Number(v.vitesse)||1)),volume:Math.max(0,Math.min(1,v.volume??1))}};
 const voixFr=()=>{const note=v=>(/natural|neural|premium|enhanced/i.test(v.name)?6:0)+(/multilingual/i.test(v.name)?1:0)+(/google/i.test(v.name)?2:0)+(/^fr[-_]FR/i.test(v.lang)?1:0);return(synth?.getVoices()||[]).filter(v=>/^fr/i.test(v.lang)).sort((a,b)=>note(b)-note(a))};
 /* Voix naturelles : calculées sur l'appareil par voix/voix.js, les mêmes dans tous les navigateurs */
-const NAT={"mj:1":"Pierre, voix naturelle","mj:0":"Jessica, voix naturelle"};
+const NAT={"al":"Aldric, la voix la plus humaine","mj:1":"Pierre, voix naturelle","mj:0":"Jessica, voix naturelle"};
 let ouvrier=null,natPret=false,natEtat="",natSuivi=null,numV=0,lecteur=null,sortieV=null,mesureV=null;
-const choixNat=()=>{const c=voixReg().nom;return window.JDR_VOIX&&natEtat!=="panne"&&(NAT[c]?c:!c&&!doigt&&!navigator.connection?.saveData?"mj:1":null)}; // sur téléphone, 39 Mo ne se téléchargent que si on le demande
-function chargerVoix(){if(ouvrier||!choixNat())return;natEtat="0 %";ouvrier=new Worker(window.JDR_VOIX);
+// Aldric (aldric/aldric.js) pèse 350 Mo : d'office sur un ordinateur assez costaud, Pierre lit pendant qu'il se charge ou s'il est trop lent ici
+let conteur=null,alPret=false,alEtat="",alAllures=[],finDire=false;const MO_AL=350;let attenteAl=false;
+const costaud=()=>(navigator.deviceMemory??8)>=8&&(navigator.hardwareConcurrency||4)>=6&&ls.get("voixlente")!=="1";
+const voulu=()=>{const c=voixReg().nom;return!window.JDR_VOIX?null:NAT[c]?c:!c&&!doigt&&!navigator.connection?.saveData?(costaud()?"al":"mj:1"):null}; // sur téléphone, rien ne se télécharge sans le demander
+const choixNat=()=>{let c=voulu();if(c==="al"&&!alPret)c="mj:1";return c&&c!=="al"&&natEtat==="panne"?null:c};
+function chargerAldric(){if(alEtat==="lente"&&!paroles.some(x=>x.al)){conteur?.terminate();conteur=null}if(conteur||alEtat==="panne"||alEtat==="lente")return;alEtat="0 %";conteur=new Worker("aldric/aldric.js");
+ const panne=e=>{alEtat=e;alPret=false;const p=paroles[0],garde=p?.al&&p.lance; // la phrase commencée se termine, Pierre reprend les suivantes
+  aDire=paroles.filter(x=>x.al&&!(garde&&x===p)).map(x=>x.texte).join(" ")+" "+aDire;paroles=paroles.filter(x=>!x.al||garde&&x===p);
+  if(!garde||e==="panne"){conteur?.terminate();conteur=null;if(garde){p.fini=true;jouerAl()}}natSuivi?.();chargerVoix();enchainer()};conteur.onerror=()=>panne("panne");
+ conteur.onmessage=({data:m})=>{if(m.t==="avance"){alEtat=Math.floor(m.x*100)+" %";natSuivi?.()}else if(m.t==="pret"){alPret=true;alEtat="prête";natSuivi?.();enchainer()}else if(m.t==="panne")panne("panne");
+  else{const p=paroles.find(x=>x.al&&x.id===m.id);if(p){if(m.t==="bout"){if(m.son.length){p.bouts.push(m.son);p.recu+=m.son.length/m.sr}p.allure=m.allure;p.fini=m.fin;alAllures.push(m.allure)}else p.fini=true;jouerAl()}
+   if(alAllures.length>=8){const x=alAllures.reduce((a,b)=>a+b)/alAllures.length;alAllures=[];if(x<.6){ls.set("voixlente","1");panne("lente")}}}};
+ conteur.postMessage({t:"preparer",total:351070538})}
+function jouerAl(){const p=paroles[0];if(!p?.al||lecteur&&!p.lance)return;
+ if(!p.lance){if(!p.fini&&(!p.recu||p.recu<p.duree*(1-Math.min(1,p.allure*.9))))return; // un peu d'avance si l'appareil calcule moins vite que la parole
+  sonPret();p.lance=true;p.sources=[];p.tFin=ctx.currentTime+.06;lecteur={stop(){for(const l of p.sources){l.onended=null;try{l.stop()}catch{}}}}}
+ while(p.bouts.length){const x=p.bouts.shift(),b=ctx.createBuffer(1,x.length,24000);b.copyToChannel(x,0);const l=ctx.createBufferSource();l.buffer=b;l.connect(sortieV);p.tFin=Math.max(p.tFin,ctx.currentTime+.04);l.start(p.tFin);p.tFin+=b.duration;p.sources.push(l);p.reste=(p.reste||0)+1;l.onended=()=>{p.reste--;finAl(p)}}
+ finAl(p)}
+function finAl(p){if(!p.fini||p.reste||p.bouts.length||paroles[0]!==p)return;lecteur=null;paroles.shift();if(alEtat==="lente"){conteur?.terminate();conteur=null}enchainer();jouerAl();jouerNat();if(!paroles.length)rVue()}
+async function chargerVoix(){const v=voulu();if(!v)return;
+ if(v==="al"){chargerAldric();if(alPret||attenteAl)return;if(alEtat!=="panne"&&alEtat!=="lente"&&await caches.open("voix-aldric-1").then(c=>c.match(new URL("aldric/cerveau-0.bin",location.href).href)).catch(()=>null)){attenteAl=true;await new Promise(ok=>setTimeout(ok,12000));attenteAl=false;if(alPret)return}} // déjà téléchargé : prêt en quelques secondes, Pierre est inutile
+ if(ouvrier||!choixNat())return;natEtat="0 %";ouvrier=new Worker(window.JDR_VOIX);
  const panne=()=>{natEtat="panne";ouvrier?.terminate();ouvrier=null;natPret=false;natSuivi?.();paroles=paroles.filter(x=>!x.nat);enchainer()};ouvrier.onerror=panne;
  ouvrier.onmessage=({data:m})=>{if(m.t==="avance"){natEtat=Math.floor(m.x*100)+" %";natSuivi?.()}else if(m.t==="pret"){natPret=true;natEtat="prête";natSuivi?.()}else if(m.t==="panne")panne();
   else{const p=paroles.find(x=>x.id===m.id);if(!p)return;if(m.t==="son"&&m.son.length)p.son=m.son;else{paroles=paroles.filter(x=>x!==p);enchainer()}jouerNat()}};
  ouvrier.postMessage({t:"preparer"})}
-function jouerNat(){const p=paroles[0];if(lecteur||!p?.son)return;ctx??=new AudioContext;ctx.resume().catch(()=>{});
+function jouerNat(){const p=paroles[0];if(lecteur||!p?.son)return;sonPret();const b=ctx.createBuffer(1,p.son.length,22050);b.copyToChannel(p.son,0);const l=lecteur=ctx.createBufferSource();l.buffer=b;l.connect(sortieV);
+ l.onended=()=>{if(lecteur!==l)return;lecteur=null;paroles.shift();enchainer();jouerNat();jouerAl();if(!paroles.length)rVue()};l.start(ctx.currentTime+.12)}
+function sonPret(){ctx??=new AudioContext;ctx.resume().catch(()=>{});
  if(!sortieV){sortieV=ctx.createGain();const a=ctx.createAnalyser(),b=new Float32Array(512);a.fftSize=512;sortieV.connect(a);a.connect(ctx.destination);mesureV=()=>{a.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.min(1,Math.sqrt(s/512)*6)}}
- sortieV.gain.value=voixReg().volume;const b=ctx.createBuffer(1,p.son.length,22050);b.copyToChannel(p.son,0);const l=lecteur=ctx.createBufferSource();l.buffer=b;l.connect(sortieV);
- l.onended=()=>{if(lecteur!==l)return;lecteur=null;paroles.shift();enchainer();jouerNat();if(!paroles.length)rVue()};l.start(ctx.currentTime+.12)}
+ sortieV.gain.value=voixReg().volume}
 window.JDR_PARLE=()=>!!lecteur||!!synth?.speaking;
 let paroles=[],aDire="",voixCid=null,voixN=0,dit="";
-function taire(){paroles=[];aDire="";synth?.cancel();ouvrier?.postMessage({t:"oublier",id:numV});if(lecteur){const l=lecteur;lecteur=null;try{l.stop()}catch{}}}
-function parler(texte){aDire+=" "+texte;enchainer()}
+function taire(){paroles=[];aDire="";finDire=false;synth?.cancel();ouvrier?.postMessage({t:"oublier",id:numV});conteur?.postMessage({t:"oublier",id:numV});if(lecteur){const l=lecteur;lecteur=null;try{l.stop()}catch{}}}
+function parler(texte,fin){aDire+=" "+texte;finDire=!!fin;enchainer()}
 function enchainer(){ // regroupe les phrases pour garder l'intonation, et prépare toujours la suivante d'avance ; pas plus de 180 lettres, car certains navigateurs coupent les longs textes
- const c=voixReg(),propre=s=>s.replace(/\s+/g," ").replace(/ [—–] /g,", ").replace(/[«»"“”]/g,"").trim(),nat=choixNat();
- if(paroles.length&&!!paroles[0].nat!==!!(nat&&natPret))return; // on finit la phrase avec la voix en cours
+ const c=voixReg(),propre=s=>s.replace(/\s+/g," ").replace(/ [—–] /g,", ").replace(/[«»"“”]/g,"").trim(),nat=choixNat(),al=nat==="al";
+ if(paroles.length&&(!!paroles[0].al!==al||!al&&!!paroles[0].nat!==!!(nat&&natPret)))return; // on finit la phrase avec la voix en cours
+ if(al){while(paroles.length<2&&aDire.trim()){ // Aldric perd des mots quand une phrase très courte est seule : on la joint à la suivante
+   let bloc="";for(const p of aDire.match(/[^.!?…]+[.!?…]*[\s»"”]*|[.!?…]+/g)||[aDire]){if(bloc.trim().length>=45&&(paroles.length<1||bloc.length+p.length>170))break;bloc+=p}
+   const reste=aDire.slice(bloc.length);if(finDire&&reste.trim().length<30)bloc=aDire;else if(!finDire&&bloc.trim().length<45)return;
+   aDire=aDire.slice(bloc.length);if(!/[\p{L}\d]/u.test(bloc))continue;const id=++numV,texte=propre(bloc);paroles.push({al:true,id,texte,bouts:[],recu:0,allure:0,duree:texte.length/14/c.vitesse});conteur.postMessage({t:"dire",id,texte,vitesse:c.vitesse})}return}
  if(nat&&natPret){while(paroles.length<3&&aDire.trim()){const p=/^[^.!?…]*[.!?…]*[\s»"”]*/.exec(aDire)[0]||aDire;aDire=aDire.slice(p.length);if(!/[\p{L}\d]/u.test(p))continue;const id=++numV;paroles.push({nat:true,id});ouvrier.postMessage({t:"dire",id,texte:propre(p),qui:Number(nat.slice(3)),vitesse:c.vitesse})}return}
  if(!synth){aDire="";return}
  const l=voixFr(),v=l.find(x=>x.name===c.nom)||l[0];
@@ -409,24 +434,24 @@ function enchainer(){ // regroupe les phrases pour garder l'intonation, et prép
   const u=new SpeechSynthesisUtterance(propre(bloc));u.lang=v?.lang||"fr-FR";if(v)u.voice=v;u.rate=c.vitesse;u.volume=c.volume;
   u.onend=u.onerror=()=>{if(paroles.includes(u)){paroles=paroles.filter(x=>x!==u);enchainer();if(!paroles.length)rVue()}};paroles.push(u);synth.speak(u)}}
 function suite(texte,fin){ // lit ce qui n'a pas encore été dit, dès qu'une phrase est complète
- if(dit.startsWith(texte))return;
+ if(dit.startsWith(texte)){if(fin&&!finDire){finDire=true;enchainer()}return}
  if(!texte.startsWith(dit))dit="";
- const reste=texte.slice(dit.length),bout=fin?reste:/^[\s\S]*[.!?…](?:\s?[»"”])?(?=\s)/.exec(reste)?.[0];if(!bout)return;
- if(!dit)taire();dit+=bout;if(voixReg().actif)parler(bout)}
+ const reste=texte.slice(dit.length),bout=fin?reste:/^[\s\S]*[.!?…](?:\s?[»"”])?(?=\s)/.exec(reste)?.[0];if(!bout){if(fin&&!finDire){finDire=true;enchainer()}return}
+ if(!dit)taire();dit+=bout;if(voixReg().actif)parler(bout,fin)}
 function narrer(){if(camp&&voixReg().actif)chargerVoix();
  if(!camp)return;if(voixCid!==cid){voixCid=cid;voixN=n();dit="";taire();return} // rien n'est relu à l'ouverture de la page
  if(n()>voixN){if(courant()){suite(courant().recit,true);voixN=n();dit=""}}
  else if(mjEcrit()&&camp.ecrit.texte)suite(camp.ecrit.texte,false)}
 function reglerVoix(){
- const c=voixReg(),l=voixFr(),garder=()=>ls.set("voix",JSON.stringify({actif:act.checked,nom:sel.value,vitesse:Number(vit.value),volume:Number(vol.value)}));
+ const c=voixReg(),l=voixFr(),garder=()=>ls.set("voix",JSON.stringify({v2:1,actif:act.checked,nom:sel.value,vitesse:Number(vit.value),volume:Number(vol.value)}));
  const act=h("input",{type:"checkbox",id:"v-actif",style:"width:22px;height:22px;margin:0",onchange:()=>{garder();if(!act.checked){taire();rVue()}}});act.checked=c.actif;
- const sel=h("select",{id:"v-nom",onchange:garder},window.JDR_VOIX?Object.entries(NAT).map(([k,v])=>h("option",{value:k},v)):[],l.map(v=>h("option",{value:v.name},v.name+(v.localService?"":" (en ligne)"))));sel.value=choixNat()||(l.some(v=>v.name===c.nom)?c.nom:l[0]?.name||"mj:1");
- const etatN=h("p",{class:"info",role:"status",style:"margin:-8px 0 14px"}),suivi=natSuivi=()=>{const n=NAT[sel.value];etatN.hidden=!n;etatN.textContent=natEtat==="panne"?"Cette voix n'a pas pu se charger. Le jeu utilise une voix de ton navigateur.":natPret?"Voix prête, calculée sur ton appareil.":ouvrier?`Chargement de la voix : ${natEtat} de 39 Mo, une seule fois.`:"39 Mo à télécharger, une seule fois."};sel.addEventListener("change",()=>{if(natEtat==="panne")natEtat="";garder();chargerVoix();suivi()});suivi();
+ const sel=h("select",{id:"v-nom",onchange:garder},window.JDR_VOIX?Object.entries(NAT).map(([k,v])=>h("option",{value:k},v)):[],l.map(v=>h("option",{value:v.name},v.name+(v.localService?"":" (en ligne)"))));sel.value=voulu()||(l.some(v=>v.name===c.nom)?c.nom:l[0]?.name||"mj:1");
+ const etatN=h("p",{class:"info",role:"status",style:"margin:-8px 0 14px"}),suivi=natSuivi=()=>{const n=NAT[sel.value];etatN.hidden=!n;etatN.textContent=sel.value==="al"?(alEtat==="panne"?"Aldric n'a pas pu se charger. Pierre lit à sa place.":alEtat==="lente"||ls.get("voixlente")==="1"&&!conteur?"Aldric est trop lent sur cet appareil. Pierre lit à sa place. Choisis Aldric à nouveau dans la liste pour réessayer.":alPret?"Voix prête, calculée sur ton appareil.":conteur?`Chargement d'Aldric : ${alEtat} de ${MO_AL} Mo, une seule fois. Pierre lit en attendant.`:`${MO_AL} Mo à télécharger, une seule fois.`):natEtat==="panne"?"Cette voix n'a pas pu se charger. Le jeu utilise une voix de ton navigateur.":natPret?"Voix prête, calculée sur ton appareil.":ouvrier?`Chargement de la voix : ${natEtat} de 39 Mo, une seule fois.`:"39 Mo à télécharger, une seule fois."};sel.addEventListener("change",()=>{if(natEtat==="panne")natEtat="";if(sel.value==="al"){ls.set("voixlente","0");if(!conteur)alEtat=""}garder();chargerVoix();suivi()});suivi();
  const vit=h("input",{type:"range",id:"v-vitesse",min:".6",max:"1.6",step:".1",value:String(c.vitesse),onchange:garder}),vol=h("input",{type:"range",id:"v-volume",min:"0",max:"1",step:".1",value:String(c.volume),onchange:garder});
  ouvrir(h("h2",{},"Voix du maître du jeu"),!window.JDR_VOIX&&!l.length?h("p",{},"Ce navigateur n'a pas de voix française. Essaie avec Edge ou Chrome, ou ajoute une voix française dans les réglages de ton appareil."):null,
   h("label",{style:"display:flex;gap:8px;align-items:center"},act,"Lire le récit à voix haute"),sel.options.length?h("label",{},"Voix",sel):null,etatN,h("label",{},"Vitesse",vit),h("label",{},"Volume",vol),
   h("p",{class:"info"},"Ces réglages ne changent que chez toi. Une voix « en ligne » envoie le texte du récit au fabricant du navigateur pour le lire."),
-  h("div",{class:"rang"},h("button",{class:"go",onclick:()=>{garder();taire();chargerVoix();const essai=()=>{natSuivi=suivi;taire();parler("La porte grince. Une voix vous appelle depuis l'ombre.")};if(choixNat()&&!natPret)natSuivi=()=>{suivi();if(natPret||natEtat==="panne")essai()};else essai()}},"Écouter un essai"),h("button",{class:"nu",onclick:()=>D.close()},"Fermer")))}
+  h("div",{class:"rang"},h("button",{class:"go",onclick:()=>{garder();taire();chargerVoix();const essai=()=>{natSuivi=suivi;taire();parler("La porte grince. Une voix vous appelle depuis l'ombre.",true)};const n=choixNat();if(n&&n!=="al"&&!natPret)natSuivi=()=>{suivi();if(natPret||alPret||natEtat==="panne")essai()};else essai()}},"Écouter un essai"),h("button",{class:"nu",onclick:()=>D.close()},"Fermer")))}
 synth?.addEventListener?.("voiceschanged",()=>{});synth?.getVoices(); // demande la liste, que Chrome charge en différé
 addEventListener("pagehide",taire);
 function rendre(){if(!pret)return;narrer();amorcer();rTable();rVue();rBas();$("#titre").textContent=camp?.titre||"La table";rAstuce()}
