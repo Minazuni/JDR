@@ -151,20 +151,27 @@ async function peindre(img,app){const f=app.base==="f"?"-f":"-h",nom=n=>dans("ca
 const moyennes=new WeakMap;
 function moyenne(img){if(moyennes.has(img))return moyennes.get(img);const c=document.createElement("canvas"),x=c.getContext("2d",{willReadFrequently:true});c.width=c.height=48;x.drawImage(img,0,0,48,48);const d=x.getImageData(0,0,48,48).data,v=[0,1,2].map(k=>{const l=[];for(let i=0;i<d.length;i+=4)if(d[i+3]>200&&d[i]>70)l.push(d[i+k]);l.sort((a,b)=>a-b);return l.length?l[l.length*.6|0]:200});moyennes.set(img,v);return v}
 const hexa=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),facteur=(img,peau)=>{const m=moyenne(img),p=hexa(peau||"#e8b996");return"rgb("+p.map((v,k)=>Math.min(255,Math.round(v/m[k]*255))).join()+")"};
+// les tenues ne portent pas d'image : chaque morceau nomme sa matière. "corps_…" reprend le tissu et les plis du corps d'origine
+const ETOFFES={tissu1:["laine",1],tissu2:["laine",2],velours1:["velours",1],velours2:["velours",2],lin:["laine","#d8ccb2"],cuir:["cuir","#b8a078"],cuirnoir:["cuir","#6e6454"],corde:["laine","#d8b880"]};
+function etoffe(n,c1,c2,fem,peau){const corps=n.startsWith("corps_"),k=corps?n.slice(6):n;
+ if(k==="peau"||corps){let a=null;gens["corps-"+(fem?"robe":"tunique")].traverse(e=>{if(e.isSkinnedMesh&&(!a||(e.material.userData.zone||e.material.name)===(k==="peau"?"peau":"haut")))a=e.material});const M=a.clone(),t=a.userData.ton;M.metalness=0;if(k==="peau"){if(t)M.color.copy(rapport(hexa(peau||"#e8b996"),t));return M}
+  const c=k==="cuir"?"#6b452c":k==="cuirnoir"?"#33241c":ETOFFES[k][1];M.color.set(c===1?c1:c===2?c2:c).multiplyScalar(1.3);M.roughness=/cuir/.test(k)?.6:.95;M.roughnessMap=null;return M}
+ if(k==="acier")return metal("#a4a8ad",.38);if(k==="or")return metal("#c4933f",.34);if(k==="maille")return matiereMailles();if(k==="gemme"){const h="gemme"+c2;if(!prets.has(h))prets.set(h,new T.MeshStandardMaterial({color:c2,roughness:.06,metalness:.15,emissive:c2,emissiveIntensity:.25}));return prets.get(h)}
+ const[m,c]=ETOFFES[k]||ETOFFES.tissu1;return matiere(m,{teinte:c===1?c1:c===2?c2:c,double:1})}
 async function monter(j,app,g,u,o){const fem=app.base==="f",x=fem?"f":"h",modele=gens["corps-"+(fem?"robe":"tunique")],s=GLTF3.clone(modele),mx=new T.AnimationMixer(s),os={},morphes=[],retirer=[];
  s.updateMatrixWorld(true);s.traverse(b=>{if(b.isBone||/^Bip01/.test(b.name)){os[b.name]=b;b.userData.repos=b.matrixWorld.clone()}else if(b.isMesh)retirer.push(b)});retirer.forEach(e=>e.parent.remove(e));
  const inv=n=>os[n].userData.repos.clone().invert(),c1=terne(j.couleur,.8,.85),c2=app.c2||terne(j.couleur,.5,.42),chev=app.teinte||"#3a2618",jobs=[];
  const poser=async(fichier,filtre)=>{const sc=await piece3D(fichier);sc.updateMatrixWorld(true);const l=[];sc.traverse(e=>{if(e.isMesh)l.push(e)});
-  for(const e of l){let v=null;for(let q=e;q;q=q.parent){const m=/^([hf])(-haut)?[._]?\d*$/.exec(q.name);if(m){v=m;break}}if(v&&v[1]!==x&&l.some(k=>{for(let q=k;q;q=q.parent)if(q.name[0]===x&&/^[hf](-haut)?[._]?\d*$/.test(q.name))return true}))continue;if(v?.[2]&&COUVRE.test(app.coiffe||""))continue;if(filtre&&!filtre(e))continue;
-   const M=e.material.clone(),n=e.material.name.replace(/[._]\d+$/,"");M.metalness=n==="metal"?M.metalness:0;let[geo,dico]=former(e.geometry,e.morphTargetDictionary,app);
-   if(n==="peau"){const tete=fichier.startsWith("base");if(M.map)if(tete){M.map=await peindre(e.material.map.image,app);M.color.set("#fff")}else M.color.setStyle(facteur(e.material.map.image,app.peau));else M.color.set(app.peau||"#e8b996")}
+  for(const e of l){let v=null;for(let q=e;q;q=q.parent){const m=/^([hf])(-haut)?([._]?\d*|_[a-z]+\d?(_\d+)?)$/.exec(q.name);if(m){v=m;break}}if(v&&v[1]!==x&&l.some(k=>{for(let q=k;q;q=q.parent)if(q.name[0]===x&&/^[hf](-haut)?([._]?\d*|_[a-z]+\d?(_\d+)?)$/.test(q.name))return true}))continue;if(v?.[2]&&COUVRE.test(app.coiffe||""))continue;if(filtre&&!filtre(e))continue;
+   const n=e.material.name.replace(/[._]\d+$/,""),vet=/^(tenues|accessoires)/.test(fichier),M=vet?etoffe(n,c1,c2,fem,app.peau):e.material.clone();if(!vet)M.metalness=0;let[geo,dico]=former(e.geometry,e.morphTargetDictionary,app);
+   if(vet);else if(n==="peau"){const tete=fichier.startsWith("base");if(M.map)if(tete){M.map=await peindre(e.material.map.image,app);M.color.set("#fff")}else M.color.setStyle(facteur(e.material.map.image,app.peau));else M.color.set(app.peau||"#e8b996")}
    else if(n==="iris")M.color.set(app.yeux||"#5a3d24");else if(n==="cheveux"){M.color.set(chev);M.map=await meches();M.roughness=.62;M.onBeforeCompile=droit}else if(n==="tissu1")M.color.set(c1);else if(n==="tissu2")M.color.set(c2);
-   if(n==="cheveux"||n==="cils"||M.transparent&&n!=="oeil"){M.transparent=false;M.alphaTest=n==="cils"?.3:.4;M.side=T.DoubleSide;M.alphaToCoverage=false}
+   if(!vet&&(n==="cheveux"||n==="cils"||M.transparent&&n!=="oeil")){M.transparent=false;M.alphaTest=n==="cils"?.3:.4;M.side=T.DoubleSide;M.alphaToCoverage=false}
    let m;if(e.isSkinnedMesh){m=new T.SkinnedMesh(geo,M);const b=e.skeleton.bones.map(b=>os[b.name]?b.name:"Bip01_Head");m.bind(new T.Skeleton(b.map(k=>os[k]),b.map(inv)),new T.Matrix4);s.add(m)}
    else{m=new T.Mesh(geo,M);m.applyMatrix4(inv("Bip01_Head").multiply(e.matrixWorld));os.Bip01_Head.add(m)}
    if(dico){m.morphTargetDictionary=dico;m.morphTargetInfluences=Object.keys(dico).map(()=>0);morphes.push(m)}
    m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.userData.perso=true}};
- jobs.push(poser("base-"+x));const relief=(c,n)=>dans(c,n)&&!dans("peints",n);if(relief("cheveux",app.cheveux))jobs.push(poser("cheveux/"+app.cheveux));if(!fem&&relief("barbes",app.barbe))jobs.push(poser("barbes/"+app.barbe));
+ jobs.push(poser("base-"+x));const relief=(c,n)=>dans(c,n)&&!dans("peints",n);if(relief("cheveux",app.cheveux)&&app.coiffe!=="capuche")jobs.push(poser("cheveux/"+app.cheveux));if(!fem&&relief("barbes",app.barbe))jobs.push(poser("barbes/"+app.barbe));
  for(const k of["coiffe","accessoire"])if(dans("accessoires",app[k]))jobs.push(poser("accessoires/"+app[k]));
  const tenue=dans("tenues",app.tenue+"-"+x)?app.tenue+"-"+x:null;if(tenue)jobs.push(poser("tenues/"+tenue));
  else{ // tenues d'origine, en attendant ou en plus de celles de Blender

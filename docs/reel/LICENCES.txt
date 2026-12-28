@@ -14,7 +14,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Le maître du jeu (objets/maitre.glb) est modelé avec Blender pour ce jeu ; son visage et ses mains viennent aussi de Microsoft Rocketbox.
-Personnages à personnaliser (perso/) : têtes, sourcils, barbes peintes et cuirs chevelus dérivés de Microsoft Rocketbox et retravaillés avec Blender. Coiffures, barbes en relief, cicatrices, marques et peintures sont faites pour ce jeu.
+Personnages à personnaliser (perso/) : têtes, sourcils, barbes peintes et cuirs chevelus dérivés de Microsoft Rocketbox et retravaillés avec Blender. Coiffures, barbes en relief, cicatrices, marques et peintures sont faites pour ce jeu. Tenues, coiffes et accessoires sont modelés avec Blender pour ce jeu, sur les corps de Microsoft Rocketbox ; leurs matières sont celles déjà citées ici ou dessinées par le code.
 
 2. Objets et matières (objets/, matieres/)
 Poly Haven (https://polyhaven.com), licence CC0 1.0, domaine public. Fichiers allégés.
