@@ -5,7 +5,7 @@
 const T=window.THREE,PI=Math.PI,E=3.1,B=(window.JDR_RACINE||"")+"reel/"; // E : unités de la scène par mètre
 const L=new GLTF3.GLTFLoader().setMeshoptDecoder(GLTF3.MeshoptDecoder),TL=new T.TextureLoader;
 const obj={},gens={},mats={},anims={};
-const OBJ="trone chaise tabouret tableronde bougeoirs bougeoir tonneau seau caisse coffre coupes marmite assiette bol porte epee bouclier dague marteau poires pot panier lanterne etagere fort hache rocher armoire banc".split(" ");
+const OBJ="trone chaise tabouret tableronde bougeoirs bougeoir tonneau seau caisse coffre coupes marmite assiette bol porte epee bouclier dague marteau poires pot panier lanterne etagere fort hache rocher armoire banc maitre".split(" ");
 const MAT="pierre dalle crepi poutre chene meuble laine cuir toit ardoise herbe foret roche neige sable velours plafond".split(" ");
 const CORPS="tunique gilet capuche robe".split(" "),TETES="femme dame rodeur barbu soldat roi chauve ancien aubergiste jeune".split(" ");
 
@@ -109,5 +109,15 @@ function matiereMailles(){if(prets.has("mailles"))return prets.get("mailles");co
 const ALLURES={cheveux:["robe","femme"],capuche:["capuche","rodeur"],chapeau:["gilet","barbu"],casque:["tunique","soldat"],couronne:["tunique","roi"],crete:["gilet","chauve"],lunettes:["tunique","ancien"]};
 const terne=(c,k,v)=>{const x=new T.Color(c),h={};x.getHSL(h);x.setHSL(h.h,h.s*k,h.l*v);return"#"+x.getHexString()};
 function heros(j,PEAUX,o={}){const[corps,tete]=ALLURES[j.tete]||ALLURES.cheveux,g=humain({corps,tete,haut:terne(j.couleur,.72,.8),cape:terne(j.couleur,.6,.42),peau:j.peau?PEAUX[j.peau]:null,phase:(j.couleur.charCodeAt(2)*3)%20,...o});const c=COIFFES[j.tete]?.(terne(j.couleur,j.tete==="crete"?1:.5,j.tete==="crete"?.9:.35));if(c)g.userData.pose.add(c);return g}
-window.JDR_REEL={actif:false,heros,COIFFES,metal,E,charger,matiere,objet,humain,mats};
+/* Le maître du jeu, modelé avec Blender : corps, tete, bras_g et bras_d sont des morceaux rigides, la bouche est une clé de forme.
+   scene.js tourne des repères vides ; maj() en reporte une version plus retenue sur le modèle, dont les mains reposent sur la table. */
+function maitreJeu(){const g=objet("maitre"),n=k=>g.getObjectByName(k),vide=()=>new T.Object3D,c=n("corps"),t=n("tete"),B=[n("bras_d"),n("bras_g")],y0=t.position.y,m0=[];
+ g.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;if(o.morphTargetInfluences)m0.push(o)});for(const e of[c,t,...B])e.rotation.order="YXZ";
+ const u={corps:vide(),tete:vide(),bras:[vide(),vide()],bouche:vide(),orbe:{material:{},position:{}}};u.bouche.scale.set(1,.16,1);let v=0,p=0,ge=0;
+ u.maj=(dt,tps,e={})=>{const parle=e.parle||0,k=Math.min(1,dt*18),l=Math.min(1,dt*2.5);p+=((parle>.04?1:0)-p)*l;ge+=((e.ecrit?1:0)-ge)*l;
+  const f=Math.max(0,Math.min(1,parle*.9))*(.62+.38*Math.sin(tps*17)*Math.sin(tps*7.3+1));v+=(f-v)*k;for(const o of m0)o.morphTargetInfluences[0]=v;
+  c.rotation.x=Math.sin(tps*.9)*.006+ge*.012;t.position.y=y0+Math.sin(tps*.9)*.0025;t.rotation.set(u.tete.rotation.x*.45+p*Math.sin(tps*1.7)*.03,u.tete.rotation.y*.7,p*Math.sin(tps*1.1)*.03);
+  B.forEach((b,i)=>{const s=i?1:-1;b.rotation.x=-ge*(.16+.07*Math.sin(tps*2.4+i*2))-p*Math.max(0,Math.sin(tps*.8+i*2.4))*.2;b.rotation.y=s*(ge*.05*Math.sin(tps*1.9+i)+p*.05*Math.sin(tps*1.2+i))})};
+ u.maj(0,0);g.userData=u;return g}
+window.JDR_REEL={maitreJeu,actif:false,heros,COIFFES,metal,E,charger,matiere,objet,humain,mats};
 }
