@@ -7,7 +7,7 @@
 <title>La table de JDR</title>
 <meta name="claude:search" content="Un jeu de rôle en ligne autour d'une table en 3D, pour jouer à distance avec une IA maître du jeu. Le meneur choisit l'univers et lance la campagne, chaque joueur prend une place, crée son personnage en 3D, écrit ses actions et lance un dé à 20 faces. Le récit, les fiches et le journal de campagne sont gardés. Aussi appelé JDR, table virtuelle, tabletop RPG.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&family=Grenze:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--sol:#3a2415;--sol2:#1c1009;--bois:#d39a5f;--bois2:#b97f47;--bord:#7d4f29;--papier:#f7eed9;--encre:#2a1a0e;--doux:#68523c;--trait:#d9c7a3;--feu:#a8321c;--clair:#ecdfc2}
 *{box-sizing:border-box;min-width:0}
@@ -103,6 +103,18 @@ ul{padding-left:1.2em;margin:.3em 0 1.2em}
 #mj svg{width:92px}.place{width:86px;font-size:15px}.place svg{width:48px;height:48px}.place i{margin-inline:10px}
 #cote{flex:1}#vue{padding:16px}#app:not(.d3) #vue{overflow:visible}#bas{padding:10px 16px max(10px,env(safe-area-inset-bottom))}#app:not(.d3) #bas{position:sticky;bottom:0}#onglets{padding-inline:16px}
 h1{font-size:20px}claude-header{padding-inline:10px;gap:2px}}
+/* le parchemin : une image aux bords déchirés, découpée en 9 pour suivre toutes les tailles */
+#cote{--doux:#4f3820;--trait:#8a5f3466;--feu:#8c2412;position:relative;isolation:isolate;padding:16px 14px;background:repeating-linear-gradient(90deg,#0000 0 88px,#0d070488 88px 90px),radial-gradient(ellipse at 50% 40%,#41291a,#1c1009 85%)}
+#cote::before{content:"";position:absolute;inset:4px;z-index:-1;border:44px solid #0000;border-image:url(parchemin.webp) 88 fill stretch;filter:drop-shadow(0 5px 7px #000a);pointer-events:none}
+#onglets{margin-inline:14px;padding-inline:12px}
+#vue{padding-inline:28px;-webkit-mask:linear-gradient(#0000,#000 16px calc(100% - 16px),#0000);mask:linear-gradient(#0000,#000 16px calc(100% - 16px),#0000);scrollbar-color:#8a5f34 #0000;scrollbar-width:thin}
+.tour p{font-family:Alegreya,Georgia,serif;font-weight:500;font-size:18.5px}.tour p.lieu{font-family:Grenze,Georgia,serif;font-size:21px;font-weight:700;color:var(--feu)}
+#cote .rep,#cote .carte,#cote .choix button{background:#8a5f3426}#cote .carte[aria-pressed=true]{background:#fff6dfa6}
+#cote button.go{background:var(--feu)}#cote textarea,#cote input,#cote select,#cote .idees button{background:#fff6df99;border-color:#7a532d}
+#cote button:not(.go):not(.nu):not([role=tab]):not(#taille button):not(.idees button):not(.carte){background:#8a5f3440}
+#bas{background:none;margin-inline:14px;padding-inline:14px}
+#app.large #cote{position:absolute;overflow:visible;border-radius:0;background:none}
+@media(max-width:860px){#cote{padding:9px 6px}#cote::before{inset:0;border-width:26px}#onglets,#bas{margin-inline:8px;padding-inline:8px}#vue{padding-inline:18px}#app:not(.d3) #vue{-webkit-mask:none;mask:none}#app:not(.d3) #bas{background:#dfc798}}
 #liaison{font-size:15px;padding:3px 10px;border-radius:20px;background:#ffffff1c;white-space:nowrap}#ia-etat{font-size:15px;min-height:0;padding:3px 10px;border:0;border-radius:20px;background:#ffffff1c;color:inherit;white-space:nowrap;font-weight:400}#ia-etat.mal,#liaison.mal{background:var(--feu);color:#fff}
 @media(max-width:860px){claude-header{flex-wrap:wrap}claude-header h1{flex:1 1 60%}}
 </style>
