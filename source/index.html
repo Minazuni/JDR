@@ -144,7 +144,7 @@ const de=(n,r)=>{const s=svg(`<svg class="de${r?" roule":""}" viewBox="0 0 80 80
 const ecran=()=>svg(`<svg viewBox="0 0 128 62" aria-hidden="true"><circle cx="64" cy="19" r="14" fill="#0a2326"/><path d="M42 50c0-26 44-26 44 0z" fill="#0a2326"/><circle cx="59" cy="19" r="2" fill="#fff"/><circle cx="69" cy="19" r="2" fill="#fff"/><path d="M4 34l32-6v26L4 60zM124 34l-32-6v26l32 6z" fill="#a82f14"/><path d="M36 28h56v26H36z" fill="#d8401f"/><path d="M64 32l9 5v9l-9 5-9-5v-9z" fill="none" stroke="#fff" stroke-width="2"/></svg>`);
 const txt=(v,n=300)=>typeof v==="string"?v.trim().slice(0,n):typeof v==="number"?String(v):"";
 const signe=n=>n>=0?"+"+n:String(n);
-const ls={get(k){try{return localStorage.getItem("jdr:"+k)}catch{return null}},set(k,v){try{localStorage.setItem("jdr:"+k,v)}catch{}}};
+const D0=document,ls={get(k){try{return localStorage.getItem("jdr:"+k)}catch{return null}},set(k,v){try{localStorage.setItem("jdr:"+k,v)}catch{}}};
 const attendre=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
 const des=n=>{const a=new Uint32Array(1),m=2**32-2**32%n;do crypto.getRandomValues(a);while(a[0]>=m);return a[0]%n+1};
 /* ---------- 3D et sons (la page reste jouable en 2D si la 3D est absente) ---------- */
@@ -546,6 +546,7 @@ $("#bMenu").onclick=()=>{const l=[
   meneur&&["Aventures","Reprendre une partie ou en commencer une autre.",campagnes],
   ["Voix du maître du jeu","La couper, changer de voix, de vitesse ou de volume.",reglerVoix],
   [son?"Couper les bruitages":"Remettre les bruitages","Le bruit du dé et la cloche. La voix ne change pas.",()=>{son=!son;fermer()}],
+  WEB&&window.creerScene3D&&(x=>[x?"Passer au décor réaliste":"Revenir au décor dessiné",x?"Vrais visages et vraies matières. Environ 20 Mo la première fois, plus lourd pour l'ordinateur.":"Plus léger, si l'image saccade ou si l'IA ralentit.",()=>{ls.set("rendu",x?"reel":"dessin");location.reload()}])(!reelVoulu),
   meneur&&camp?.statut==="jeu"&&[camp.auto===false?"Continuer l'histoire automatiquement":"Attendre mon accord avant de continuer","Quand tout le monde a répondu.",()=>{fermer();tenter(()=>db.doc("campagnes/"+cid).update({auto:camp.auto===false}))}],
   ...(window.JDR_MENU||[]).map(([t,d,f])=>[t,d,()=>{fermer();f()}])].filter(Boolean);
  ouvrir(h("h2",{},"Menu"),l.map(([t,d,f])=>h("button",{class:"carte",style:"margin-bottom:8px",onclick:f},h("b",{},t),d)),h("button",{class:"nu",onclick:fermer},"Fermer"))};
@@ -586,7 +587,16 @@ async function demarrer(d){
  db.doc("table/etat").onSnapshot(s=>{if(!s.metadata?.fromCache){clearTimeout(lent);if(WEB&&!pret)alerte("")}pret=true;suivre(s.data()?.campagne||null);rendre()},perdu);
  if(meneur)db.collection("campagnes").onSnapshot(s=>{liste=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.cree||0)-(a.cree||0))},perdu);
  setInterval(()=>{if(camp?.ecrit)rendre()},15000)}
-demarrer3D();modeVue(["1","3","ens"].includes(ls.get("vue"))?ls.get("vue"):"1");
+const vueGardee=()=>modeVue(["1","3","ens"].includes(ls.get("vue"))?ls.get("vue"):"1");
+// Rendu réaliste (dossier reel/, version hébergée) : la table à plat reste jouable pendant le chargement ; en cas d'échec, rendu dessiné
+const reelVoulu=WEB&&window.creerScene3D&&(ls.get("rendu")||(doigt?"dessin":"reel"))==="reel";
+if(reelVoulu)(async()=>{const a=$("#annonce"),dire=t=>{a.replaceChildren(h("p",{},t));a.hidden=false},script=s=>new Promise((ok,non)=>D0.head.append(Object.assign(D0.createElement("script"),{src:s,onload:ok,onerror:()=>non(Error(s))})));
+ $("#app").classList.add("charge");
+ try{dire("Préparation de la taverne…");await script("reel/gltf.min.js");await script("reel.js");await JDR_REEL.charger(x=>dire(`Préparation de la taverne : ${Math.round(x*100)} %`))}
+ catch(e){console.warn("Rendu réaliste indisponible",e);if(window.JDR_REEL)JDR_REEL.actif=false;alerte("Le décor réaliste n'a pas pu se charger. Le décor dessiné le remplace.")}
+ $("#app").classList.remove("charge");a.hidden=true;demarrer3D();vueGardee();if(pret)rendre();rAstuce()})();
+else demarrer3D();
+vueGardee();
 if(window.JDR_VIF)setInterval(()=>{for(const b of $("#places").children)b.classList.toggle("parle",JDR_VIF.niveau(joueurs[b.dataset.s]?.who)>.06)},150);
 if(S3)S3.regler({cle:1,nb:REGLES.placesDefaut,moi:-1,salle:"taverne",decor:null,lieu:"",joueurs:[]});
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({brouillon}));
